@@ -615,6 +615,7 @@ export type Database = {
           id: string
           mime: string
           name: string
+          preview: boolean
           provider: string
           remote_id: string | null
           reviewed_at: string | null
@@ -624,6 +625,7 @@ export type Database = {
           stored_at: string | null
           taken_on: string
           team_id: number
+          thumb: boolean
           upload: string
           uploader: string
           uploader_name: string
@@ -638,6 +640,7 @@ export type Database = {
           id?: string
           mime: string
           name: string
+          preview?: boolean
           provider: string
           remote_id?: string | null
           reviewed_at?: string | null
@@ -647,6 +650,7 @@ export type Database = {
           stored_at?: string | null
           taken_on: string
           team_id: number
+          thumb?: boolean
           upload?: string
           uploader: string
           uploader_name: string
@@ -661,6 +665,7 @@ export type Database = {
           id?: string
           mime?: string
           name?: string
+          preview?: boolean
           provider?: string
           remote_id?: string | null
           reviewed_at?: string | null
@@ -670,6 +675,7 @@ export type Database = {
           stored_at?: string | null
           taken_on?: string
           team_id?: number
+          thumb?: boolean
           upload?: string
           uploader?: string
           uploader_name?: string
@@ -1027,6 +1033,15 @@ export type Database = {
         }
       }
       mark_read: { Args: { done: boolean; resource: string }; Returns: boolean }
+      media_derived: {
+        Args: {
+          actor_id: string
+          has_preview: boolean
+          has_thumb: boolean
+          item: string
+        }
+        Returns: boolean
+      }
       media_job: {
         Args: { actor_id: string; args?: Json; op: string }
         Returns: Json

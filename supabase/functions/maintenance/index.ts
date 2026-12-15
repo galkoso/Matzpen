@@ -11,7 +11,7 @@ Deno.serve(async(req)=>{
  const orphans=await db.rpc('upload_orphans')
  if(orphans.error)return new Response(null,{status:500})
  let total=data.length
- for(const bucket of ['learning','media'] as const){
+ for(const bucket of ['learning','media','thumbs'] as const){
   const names=(orphans.data as Record<string,string[]>)[bucket]
   if(names.length&&(await db.storage.from(bucket).remove(names)).error)return new Response(null,{status:502})
   total+=names.length

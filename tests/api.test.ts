@@ -260,6 +260,18 @@ it("uploads gallery media directly to storage, verifies it, and keeps it private
     expect((await fetch(session.replace(/key=[^&]+/, "key=" + "x".repeat(32)), { method: "PUT", headers: { "Content-Range": "bytes */1" } })).status).toBe(404)
     expect((await put("bytes 10-" + (jpeg.length - 1) + "/" + jpeg.length, jpeg.slice(10))).status).toBe(200)
     expect((await post({ op: "stored", id: started.id }, c, "media")).ok).toBe(true)
+    expect((await post({ op: "derive", id: started.id }, m, "media")).status).toBe(404)
+    const slots = await (await post({ op: "derive", id: started.id }, c, "media")).json()
+    expect(slots.preview).toBeNull()
+    const putThumb = (body: Uint8Array<ArrayBuffer>) =>
+      fetch(slots.thumb, { method: "PUT", headers: { "Content-Type": "image/jpeg", "x-upsert": "true" }, body })
+    await putThumb(new TextEncoder().encode("not a jpeg"))
+    expect(await (await post({ op: "derived", id: started.id }, c, "media")).json()).toEqual({ thumb: false, preview: false })
+    await putThumb(jpeg)
+    expect(await (await post({ op: "derived", id: started.id }, c, "media")).json()).toEqual({ thumb: true, preview: false })
+    const mine = await (await fetch(origin + "/api/media?mode=mine", { headers: { cookie: c } })).json()
+    const thumbUrl = mine.items.find((x: { id: string }) => x.id === started.id).thumbUrl
+    expect(new Uint8Array(await (await fetch(thumbUrl)).arrayBuffer())).toEqual(jpeg)
     expect((await file(started.id, m)).status).toBe(404)
     const own = await file(started.id, c)
     expect(own.status).toBe(200)
@@ -280,6 +292,7 @@ it("uploads gallery media directly to storage, verifies it, and keeps it private
     expect((await post({ op: "moderate", id: started.id, status: "removed" }, a, "media")).ok).toBe(true)
     expect((await file(started.id, c)).status).toBe(404)
     expect((await root.storage.from("media").list("uploads", { search: started.id })).data).toHaveLength(0)
+    expect((await root.storage.from("thumbs").list("t", { search: started.id })).data).toHaveLength(0)
 
     const fake = { ...meta, mime: "image/png", name: "fake.png", fingerprint: print() }
     const spoof = await (await post({ op: "begin", file: fake }, c, "media")).json()
@@ -292,6 +305,7 @@ it("uploads gallery media directly to storage, verifies it, and keeps it private
   } finally {
     await root.from("media_files").delete().in("id", ids)
     await root.storage.from("media").remove(ids.map((id) => "uploads/" + id))
+    await root.storage.from("thumbs").remove(ids.map((id) => "t/" + id + ".jpg"))
   }
 })
 it("lets granted content managers publish validated learning files and tracks reads per user", async () => {

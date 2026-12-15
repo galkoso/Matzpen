@@ -1,11 +1,13 @@
 import { z } from "zod"
 import { handle, rows, Failure } from "@/lib/server"
-import { actor, begin, complete, job, moderate, overview, startDrive, active } from "@/modules/media/server"
+import { actor, begin, complete, job, moderate, overview, startDrive, active, derive, derived, links } from "@/modules/media/server"
 const id = z.object({ id: z.uuid() })
 const action = z.discriminatedUnion("op", [
   z.object({ op: z.literal("begin"), file: z.unknown() }),
   id.extend({ op: z.literal("stored") }),
   id.extend({ op: z.literal("failed") }),
+  id.extend({ op: z.literal("derive") }),
+  id.extend({ op: z.literal("derived") }),
   id.extend({ op: z.literal("moderate"), status: z.enum(["approved", "rejected", "removed"]) }),
   id.extend({ op: z.literal("candidate"), candidate: z.boolean() }),
   z.object({ op: z.literal("category"), name: z.string().trim().min(1).max(60) }),
@@ -22,7 +24,7 @@ const filters = z.object({
   before: z.iso.datetime({ offset: true }).optional(),
 })
 const PAGE = 48
-const columns = "id,name,mime,size,week,taken_on,team_id,company_id,category_id,candidate,status,upload,uploader_name,created_at"
+const columns = "id,name,mime,size,week,taken_on,team_id,company_id,category_id,candidate,status,upload,uploader_name,created_at,thumb,preview"
 export function GET(req: Request) {
   return handle(req, async (db) => {
     const f = filters.parse(Object.fromEntries(new URL(req.url).searchParams))
@@ -43,7 +45,7 @@ export function GET(req: Request) {
     if (f.before) q = q.lt("created_at", f.before)
     const [items, categories] = await Promise.all([q, db.from("media_categories").select().order("name")])
     return {
-      items: rows(items),
+      items: await links(rows(items)),
       categories: rows(categories),
       enabled: !!active(),
       more: rows(items).length === PAGE,
@@ -56,6 +58,8 @@ export function POST(req: Request) {
     const a = action.parse(await req.json())
     if (a.op === "begin") return begin(db, a.file)
     if (a.op === "stored") return complete(db, a.id)
+    if (a.op === "derive") return derive(db, a.id)
+    if (a.op === "derived") return derived(db, a.id)
     if (a.op === "moderate") return moderate(db, a.id, a.status)
     if (a.op === "drive" && a.action === "connect") return startDrive(db)
     const run = job(await actor(db))
