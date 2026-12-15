@@ -1,6 +1,6 @@
 # מצפן · Matzpen
 
-A Hebrew, mobile-first course management PWA. Phases 1 and 2 run locally with fictional accounts, a real local Supabase database and demonstration events. The UI uses right-to-left Hebrew and Israel time.
+A Hebrew, mobile-first course management PWA. Phases 1–3 run locally with fictional accounts, a real local Supabase database and demonstration events. The UI uses right-to-left Hebrew and Israel time.
 
 ## Run locally
 
@@ -31,6 +31,12 @@ Use עוד → התנתקות to switch identities. The registration identity be
 After pulling the Phase 2 changes, run `pnpm setup:local` to apply pending migrations. Keep `pnpm dev` and `pnpm jobs:serve` running in separate terminals. Sign in as ממ״ש, choose עוד → ממ״ש → יומנים and use חיבור יומן הדגמה. Select a calendar and confirm with אישור וסנכרון. Open בית to see events. Sign in as סמ״פ to add a company calendar, or מנהל מערכת to inspect all 26 slots. The dashboard offers the original sample schedule separately when neither source is connected.
 
 See the [Phase 2 verification report](docs/phase-2.md) for screenshots, architecture, synchronization behavior and Google integration limits.
+
+## Journal, reminders and announcements
+
+After pulling the Phase 3 changes, run `pnpm setup:local` to apply the new migrations. Open עוד → השבוע שלי for the private journal and weekly summary, עוד → התזכורות שלי for reminders and עוד → לוח מודעות for announcements. A fresh database (`pnpm db:reset`) includes two sample announcements. The administrator holds the only seeded publishing grants. Grant publishing to other users under מנהל מערכת → הרשאות פרסום.
+
+See the [Phase 3 verification report](docs/phase-3.md).
 
 ## Commands
 
