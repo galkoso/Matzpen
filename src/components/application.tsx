@@ -246,6 +246,10 @@ function Shell({ google }: { google: boolean }) {
             ) : (
               <p>הכניסה אינה מוגדרת בסביבה זו.</p>
             )}
+            <p className="legal-links">
+              <a href="/privacy">מדיניות פרטיות</a>
+              <a href="/terms">תנאי שימוש</a>
+            </p>
           </div>
         </section>
       </main>
