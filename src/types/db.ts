@@ -261,28 +261,37 @@ export type Database = {
       }
       events: {
         Row: {
+          all_day: boolean
           company_id: number | null
           ends: string
           id: string
           location: string | null
+          remote_id: string | null
+          source: string | null
           starts: string
           team_id: number | null
           title: string
         }
         Insert: {
+          all_day?: boolean
           company_id?: number | null
           ends: string
           id?: string
           location?: string | null
+          remote_id?: string | null
+          source?: string | null
           starts: string
           team_id?: number | null
           title: string
         }
         Update: {
+          all_day?: boolean
           company_id?: number | null
           ends?: string
           id?: string
           location?: string | null
+          remote_id?: string | null
+          source?: string | null
           starts?: string
           team_id?: number | null
           title?: string
@@ -582,6 +591,17 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      calendar_job: {
+        Args: {
+          actor_id: string
+          args?: Json
+          operation: string
+          resource: string
+        }
+        Returns: Json
+      }
+      calendar_list: { Args: never; Returns: Json }
+      calendar_summary: { Args: never; Returns: Json }
       cleanup_batch: { Args: never; Returns: string[] }
       dashboard: { Args: { week_start: string }; Returns: Json }
       finish_cleanup: { Args: { total: number }; Returns: undefined }
