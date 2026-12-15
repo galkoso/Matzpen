@@ -425,3 +425,40 @@ test("administrator publishes a knowledge package and the cadet opens it and tra
     await root.from("knowledge_packages").delete().in("id", ids)
   }
 })
+test("an interrupted large video upload continues from where it stopped", async ({ page: p }) => {
+  const name = "וידאו-" + Date.now() + ".mp4"
+  const video = Buffer.alloc(20 * 1024 * 1024)
+  video.write("\0\0\0\x18ftypmp42", 0, "latin1")
+  video.writeUInt32BE(Date.now() % 2 ** 32, 64)
+  const ranges: string[] = []
+  let dropped = false
+  await p.route("**/api/media/session?**", async (route) => {
+    const range = route.request().headers()["content-range"]
+    ranges.push(range)
+    // Simulate losing the connection on the second chunk.
+    if (!dropped && range.startsWith("bytes 8388608-")) {
+      dropped = true
+      return route.abort("connectionreset")
+    }
+    return route.continue()
+  })
+  try {
+    await login(p, "צוער")
+    await click(p, "עוד")
+    await click(p, "גלריה")
+    await click(p, "העלאה")
+    await p.getByLabel("קבצים (תמונות עד 25 מ״ב, וידאו עד 2 ג״ב)").setInputFiles({ name, mimeType: "video/mp4", buffer: video })
+    await click(p, "העלאת הקבצים")
+    await expect(p.getByText("החיבור נקטע. אפשר להמשיך מהנקודה שנעצרה")).toBeVisible()
+    await expect(p.getByLabel("התקדמות " + name)).toHaveAttribute("value", "0.4")
+    await screenshot(p, "gallery-resume")
+    const before = ranges.length
+    await click(p, "המשך העלאה")
+    await expect(p.getByText("הועלה וממתין לאישור")).toBeVisible()
+    expect(ranges.slice(before)).toEqual(["bytes */20971520", "bytes 8388608-16777215/20971520", "bytes 16777216-20971519/20971520"])
+  } finally {
+    const { data } = await root.from("media_files").select("id").eq("name", name)
+    await root.storage.from("media").remove((data ?? []).map((r) => "uploads/" + r.id))
+    await root.from("media_files").delete().eq("name", name)
+  }
+})

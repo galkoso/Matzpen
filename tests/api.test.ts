@@ -249,7 +249,16 @@ it("uploads gallery media directly to storage, verifies it, and keeps it private
   try {
     const started = await (await post({ op: "begin", file: meta }, c, "media")).json()
     ids.push(started.id)
-    expect((await fetch(started.upload.url, { method: "PUT", headers: started.upload.headers, body: jpeg })).ok).toBe(true)
+    const session = origin + started.upload.url
+    const put = (range: string, body?: Uint8Array<ArrayBuffer>) => fetch(session, { method: "PUT", headers: { "Content-Range": range }, body })
+    // Interrupted after 10 bytes: the session reports what it holds and accepts the rest.
+    const first = await put("bytes 0-9/" + jpeg.length, jpeg.slice(0, 10))
+    expect([first.status, first.headers.get("range")]).toEqual([308, "bytes=0-9"])
+    expect((await post({ op: "stored", id: started.id }, c, "media")).status).toBe(409)
+    expect((await put("bytes 5-14/" + jpeg.length, jpeg.slice(5, 15))).headers.get("range")).toBe("bytes=0-9")
+    expect((await put("bytes */" + jpeg.length)).headers.get("range")).toBe("bytes=0-9")
+    expect((await fetch(session.replace(/key=[^&]+/, "key=" + "x".repeat(32)), { method: "PUT", headers: { "Content-Range": "bytes */1" } })).status).toBe(404)
+    expect((await put("bytes 10-" + (jpeg.length - 1) + "/" + jpeg.length, jpeg.slice(10))).status).toBe(200)
     expect((await post({ op: "stored", id: started.id }, c, "media")).ok).toBe(true)
     expect((await file(started.id, m)).status).toBe(404)
     const own = await file(started.id, c)
@@ -275,7 +284,7 @@ it("uploads gallery media directly to storage, verifies it, and keeps it private
     const fake = { ...meta, mime: "image/png", name: "fake.png", fingerprint: print() }
     const spoof = await (await post({ op: "begin", file: fake }, c, "media")).json()
     ids.push(spoof.id)
-    await fetch(spoof.upload.url, { method: "PUT", headers: spoof.upload.headers, body: jpeg })
+    await fetch(origin + spoof.upload.url, { method: "PUT", headers: { "Content-Range": "bytes 0-" + (jpeg.length - 1) + "/" + jpeg.length }, body: jpeg })
     expect((await post({ op: "stored", id: spoof.id }, c, "media")).status).toBe(400)
     expect((await root.from("media_files").select("upload").eq("id", spoof.id).single()).data?.upload).toBe("failed")
     expect((await post({ op: "begin", file: { ...meta, mime: "application/pdf" } }, c, "media")).status).toBe(400)
