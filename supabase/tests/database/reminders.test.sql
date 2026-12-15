@@ -1,0 +1,12 @@
+begin;
+select plan(5);
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
+select ok(save_reminder(null,'task', (select id from work_items where kind='task' limit 1),null,30) is not null,'schedule before a deadline');
+select is((select count(*) from reminder_list()),1::bigint,'own reminder');
+select is((select target_at-fire_at from reminder_list() limit 1),interval '30 minutes','relative to own deadline');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000004',true);
+select is((select count(*) from reminders where owner_id='00000000-0000-4000-8000-000000000001'),0::bigint,'private from administrators');
+select throws_ok('insert into reminders(owner_id) values(auth.uid())','42501',null,'direct insert denied');
+select * from finish();
+rollback;

@@ -1,0 +1,71 @@
+{
+  "name": "matzpen",
+  "private": true,
+  "packageManager": "pnpm@10.13.1",
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "supabase",
+      "sharp",
+      "esbuild"
+    ]
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.0",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.1",
+    "jsdom": "^27.4.0",
+    "prettier": "^3.10.3",
+    "supabase": "2.76.15",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  },
+  "dependencies": {
+    "@fontsource-variable/heebo": "^5.3.1",
+    "@hookform/resolvers": "^7.0.20",
+    "@radix-ui/react-slot": "^1.5.3",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0",
+    "@tanstack/react-query": "^5.108.7",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "date-fns": "^4.4.0",
+    "date-fns-tz": "^3.2.0",
+    "lucide-react": "^1.92.0",
+    "next": "^16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-hook-form": "^7.93.0",
+    "tailwind-merge": "^3.7.3",
+    "zod": "^4.6.7"
+  },
+  "scripts": {
+    "dev": "next dev -H 127.0.0.1 -p 3100",
+    "build": "next build",
+    "start": "next start -H 127.0.0.1 -p 3100",
+    "setup:local": "pnpm db:start && pnpm db:migrate && node scripts/local.mjs && pnpm db:types",
+    "db:start": "supabase start -x analytics,vector,studio,imgproxy,realtime,postgres-meta,logflare",
+    "db:stop": "supabase stop",
+    "db:migrate": "supabase migration up --local",
+    "db:reset": "supabase db reset --local && node scripts/local.mjs",
+    "db:seed": "node scripts/local.mjs",
+    "db:types": "supabase gen types typescript --local > src/types/db.ts",
+    "format:check": "prettier --check .",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run tests/calendar.test.ts tests/course.test.ts tests/ui.test.tsx",
+    "test:integration": "vitest run tests/api.test.ts",
+    "test:db": "supabase test db",
+    "test:auth": "pnpm test:db && pnpm test:integration",
+    "test:e2e": "playwright test",
+    "test:load": "node scripts/load.mjs",
+    "admin:bootstrap": "node --env-file=.env.local scripts/bootstrap.mjs",
+    "jobs:serve": "supabase functions serve"
+  }
+}

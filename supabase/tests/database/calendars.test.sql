@@ -1,0 +1,11 @@
+begin;
+select plan(6);
+select is((select count(*) from app_private.calendars),26::bigint,'all organizational calendars');
+select ok(app_private.calendar_allowed('00000000-0000-4000-8000-000000000002','team:1'),'own team');
+select ok(not app_private.calendar_allowed('00000000-0000-4000-8000-000000000002','team:2'),'other team');
+select ok(app_private.calendar_allowed('00000000-0000-4000-8000-000000000003','company:1'),'own company');
+select ok(not app_private.calendar_allowed('00000000-0000-4000-8000-000000000003','company:2'),'other company');
+set local role authenticated;
+select throws_ok('select * from app_private.calendars','42501',null,'no secret access');
+select * from finish();
+rollback;
