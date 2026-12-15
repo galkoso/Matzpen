@@ -34,6 +34,50 @@ export type Database = {
   }
   public: {
     Tables: {
+      announcements: {
+        Row: {
+          audience: string
+          author: string
+          author_name: string
+          body: string
+          id: string
+          important: boolean
+          published_at: string
+          title: string
+          visible: boolean
+        }
+        Insert: {
+          audience: string
+          author: string
+          author_name: string
+          body: string
+          id?: string
+          important: boolean
+          published_at?: string
+          title: string
+          visible: boolean
+        }
+        Update: {
+          audience?: string
+          author?: string
+          author_name?: string
+          body?: string
+          id?: string
+          important?: boolean
+          published_at?: string
+          title?: string
+          visible?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "announcements_author_fkey"
+            columns: ["author"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       attachments: {
         Row: {
           experience_id: string | null
@@ -518,6 +562,29 @@ export type Database = {
           },
         ]
       }
+      publishers: {
+        Row: {
+          audience: string
+          user_id: string
+        }
+        Insert: {
+          audience: string
+          user_id: string
+        }
+        Update: {
+          audience?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "publishers_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       reminders: {
         Row: {
           event_id: string | null
@@ -683,6 +750,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      allow_publisher: {
+        Args: { destination: string; enabled: boolean; person: string }
+        Returns: boolean
+      }
       calendar_job: {
         Args: {
           actor_id: string
@@ -698,11 +769,43 @@ export type Database = {
       dashboard: { Args: { week_start: string }; Returns: Json }
       finish_cleanup: { Args: { total: number }; Returns: undefined }
       is_disabled: { Args: never; Returns: boolean }
+      manage_notices: {
+        Args: never
+        Returns: {
+          audience: string
+          author: string
+          author_name: string
+          body: string
+          id: string
+          important: boolean
+          published_at: string
+          title: string
+          visible: boolean
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "announcements"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       mutate: {
         Args: { actor_id: string; op: string; payload: Json }
         Returns: Json
       }
+      my_audiences: { Args: never; Returns: string[] }
       provision_admin: { Args: { subject_id: string }; Returns: undefined }
+      publish_notice: {
+        Args: {
+          content: string
+          destination: string
+          heading: string
+          notice: string
+          priority: boolean
+          shown: boolean
+        }
+        Returns: string
+      }
       reminder_list: {
         Args: never
         Returns: {
