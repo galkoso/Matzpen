@@ -2,7 +2,7 @@
 export type Token = { access: string; refresh: string; expires: number }
 export type Choice = { id: string; label: string }
 type Moment = { date?: string; dateTime?: string; timeZone?: string }
-type Entry = { id: string; summary?: string; location?: string; start?: Moment; end?: Moment; status?: string }
+type Entry = { iCalUID?: string; originalStartTime?: Moment; id: string; summary?: string; location?: string; start?: Moment; end?: Moment; status?: string }
 type Page = { items?: Entry[]; nextPageToken?: string; nextSyncToken?: string }
 export type Credentials = { client: string; secret: string }
 export type Provider = {
@@ -24,6 +24,7 @@ export function normalize(e: Entry) {
   if (!start || !end || !!e.start?.date !== !!e.end?.date) throw new CalendarError("invalid")
   return {
     id: e.id,
+    identity: e.iCalUID ? JSON.stringify([e.iCalUID, e.originalStartTime?.date || e.originalStartTime?.dateTime || null]) : undefined,
     title: e.summary?.trim() || "אירוע ללא כותרת",
     location: e.location || null,
     start,
@@ -89,7 +90,7 @@ export class Google implements Provider {
       showDeleted: "true",
       maxResults: "1000",
       timeZone: "Asia/Jerusalem",
-      fields: "items(id,status,summary,location,start,end),nextPageToken,nextSyncToken",
+      fields: "items(id,iCalUID,originalStartTime,status,summary,location,start,end),nextPageToken,nextSyncToken",
     })
     if (cursor) query.set("syncToken", cursor)
     else {

@@ -46,3 +46,11 @@ it.each([
   expect(job).toHaveBeenLastCalledWith("fail", { lease: "abc", problem: reason, replace: false })
   expect(job).toHaveBeenCalledTimes(2)
 })
+import { combine } from "../src/modules/calendar/combine"
+it("merges a shared invitation across sources but preserves separate occurrences and unrelated events", () => {
+  const common = { starts: "2026-12-15T09:00:00Z", ends: "2026-12-15T10:00:00Z", title: "one", occurrence: "shared", team_id: 1, company_id: null }
+  const company = { ...common, company_id: 1, team_id: null }
+  const events = combine([common, company, { ...company, occurrence: "other" }, { ...common, occurrence: null }, { ...company, occurrence: null }])
+  expect(events).toHaveLength(4)
+  expect(events[0].both).toBe(true)
+})

@@ -266,6 +266,7 @@ export type Database = {
           ends: string
           id: string
           location: string | null
+          occurrence: string | null
           remote_id: string | null
           source: string | null
           starts: string
@@ -278,6 +279,7 @@ export type Database = {
           ends: string
           id?: string
           location?: string | null
+          occurrence?: string | null
           remote_id?: string | null
           source?: string | null
           starts: string
@@ -290,6 +292,7 @@ export type Database = {
           ends?: string
           id?: string
           location?: string | null
+          occurrence?: string | null
           remote_id?: string | null
           source?: string | null
           starts?: string

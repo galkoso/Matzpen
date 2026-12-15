@@ -99,7 +99,7 @@ export function Dashboard({ d, now, date, setDay, go }: { d: Data; now: Date; da
                                   {e.location} ·{" "}
                                 </>
                               )}
-                              <span className={e.team_id ? "team-source" : "company-source"}>{e.team_id ? "צוותי" : "פלוגתי"}</span>
+                              <span className={e.team_id ? "team-source" : "company-source"}>{e.both ? "צוותי ופלוגתי" : e.team_id ? "צוותי" : "פלוגתי"}</span>
                             </small>
                           }
                         </div>

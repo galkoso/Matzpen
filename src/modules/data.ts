@@ -1,3 +1,4 @@
+import { combine } from "./calendar/combine"
 import type { Summary } from "./calendar/types"
 import { DB, rows, demo, Failure } from "@/lib/server"
 import type { Tables } from "@/types/db"
@@ -44,6 +45,6 @@ export async function load(db: DB, week: string, view: string) {
     ])
     return { positions: rows(positions), selected: rows(selected), people: rows(people), roles: rows(roleList), history: rows(history), codes: rows(codes) }
   }
-  return { ...snapshot, team, company, extra: await extras() }
+  return { ...snapshot, events: combine(snapshot.events), team, company, extra: await extras() }
 }
 export type Data = Extract<Awaited<ReturnType<typeof load>>, { state: "ready" }>
