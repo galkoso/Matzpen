@@ -655,3 +655,23 @@ details.card {
     font-size: 16px;
   }
 }
+.sync-info {
+  display: grid;
+  gap: 5px;
+  margin-top: 13px;
+}
+.sync-info .danger {
+  padding: 8px;
+  border-radius: 10px;
+}
+.team-source,
+.company-source {
+  font-weight: 650;
+  color: #18625b;
+}
+.company-source {
+  color: #63459a;
+}
+.event-inner small {
+  flex-wrap: wrap;
+}

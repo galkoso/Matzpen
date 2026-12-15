@@ -64,6 +64,7 @@ function Shell({ google }: { google: boolean }) {
   })
   const d = query.data
   useEffect(() => {
+    if (location.search.includes("error=calendar")) window.setTimeout(() => setMessage("חיבור היומן בוטל או נכשל. נסו שוב"), 0)
     if (location.search.includes("error=auth")) window.setTimeout(() => setMessage("הכניסה נכשלה. נסו שוב"), 0)
     if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js")
     const tick = setInterval(() => setNow(new Date()), 30000)
@@ -81,7 +82,18 @@ function Shell({ google }: { google: boolean }) {
       return () => clearTimeout(t)
     }
   }, [message])
+  useEffect(() => {
+    const params = new URLSearchParams(location.search)
+    if (d?.state === "ready" && view === "home" && params.has("calendar")) {
+      const target = d.roles.includes("admin") ? "admin" : params.get("calendar")?.startsWith("team:") ? "manager" : "deputy"
+      if (d.roles.includes(target)) {
+        const timer = setTimeout(() => setView(target), 0)
+        return () => clearTimeout(timer)
+      }
+    }
+  }, [d, view])
   function go(v: string) {
+    if (location.search) history.replaceState(null, "", "/")
     setMessage("")
     setView(v)
     setDay("")

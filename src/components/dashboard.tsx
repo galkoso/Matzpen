@@ -1,3 +1,4 @@
+import { Freshness } from "./calendars"
 import { useState } from "react"
 import { MapPin, ChevronLeft, ChevronRight, Check, CalendarDays, ArrowLeft, Clock3 } from "lucide-react"
 import { course, local, sunday, shift, utc } from "@/lib/time"
@@ -7,6 +8,8 @@ export function Dashboard({ d, now, date, setDay, go }: { d: Data; now: Date; da
   const today = local(now),
     stats = course(today, d.dates.starts, d.dates.ends)
   const days = Array.from({ length: 7 }, (_, i) => shift(sunday(date), i))
+  const [fixtures, showFixtures] = useState(false)
+  const connected = d.calendars.some((c) => c.provider)
   const next = d.events.find((e) => new Date(e.starts) > now)
   const pending = d.deadlines.filter((x) => x.team_id === d.team.id && !d.done.some((y) => y.item_id === x.item_id) && new Date(x.due) >= now).slice(0, 4)
   return (
@@ -16,7 +19,7 @@ export function Dashboard({ d, now, date, setDay, go }: { d: Data; now: Date; da
           <p>{local(now, "EEEE, d בMMMM yyyy")}</p>
           <h1>שלום, {d.profile.first_name}</h1>
         </div>
-        <span className="tag">נתוני הדגמה</span>
+        {(d.calendars.some((c) => c.provider === "mock") || fixtures) && <span className="tag">נתוני הדגמה</span>}
       </div>
       <div className="dashboard">
         <section className="card schedule">
@@ -30,6 +33,12 @@ export function Dashboard({ d, now, date, setDay, go }: { d: Data; now: Date; da
               ))}
             </div>
           </div>
+          <Freshness calendars={d.calendars} now={now} />
+          {!connected && d.events.length > 0 && (
+            <button className="text-action" onClick={() => showFixtures(!fixtures)}>
+              {fixtures ? "הסתרת לוח לדוגמה" : "הצגת לוח לדוגמה"}
+            </button>
+          )}
           <div className="row month">
             <button aria-label="הקודם" onClick={() => setDay(shift(date, weekly ? -7 : -1))}>
               <ChevronRight />
@@ -58,7 +67,7 @@ export function Dashboard({ d, now, date, setDay, go }: { d: Data; now: Date; da
             ))}
           </div>
           {(weekly ? days : [date]).map((day) => {
-            const list = d.events.filter((e) => local(e.starts) <= day && local(new Date(+new Date(e.ends) - 1)) >= day)
+            const list = !connected && !fixtures ? [] : d.events.filter((e) => local(e.starts) <= day && local(new Date(+new Date(e.ends) - 1)) >= day)
             return (
               <div key={day}>
                 {weekly && <h3 className="week-heading">{local(utc(day), "EEEE, d.M")}</h3>}
@@ -69,19 +78,30 @@ export function Dashboard({ d, now, date, setDay, go }: { d: Data; now: Date; da
                   return (
                     <div className={"event " + (active ? "live" : past ? "past" : "")} key={e.id}>
                       <div>
-                        <b>{local(e.starts, "HH:mm")}</b>
-                        <small>{local(e.ends, "HH:mm")}</small>
+                        {e.all_day ? (
+                          <b>כל היום</b>
+                        ) : (
+                          <>
+                            <b>{local(e.starts, "HH:mm")}</b>
+                            <small>{local(e.ends, "HH:mm")}</small>
+                          </>
+                        )}
                       </div>
                       <span className="dot">{past && <Check size={12} />}</span>
                       <div className="event-inner">
                         <div>
                           <strong>{e.title}</strong>
-                          {e.location && (
+                          {
                             <small>
-                              <MapPin size={13} />
-                              {e.location} · {e.team_id ? "צוותי" : "פלוגתי"}
+                              {e.location && (
+                                <>
+                                  <MapPin size={13} />
+                                  {e.location} ·{" "}
+                                </>
+                              )}
+                              <span className={e.team_id ? "team-source" : "company-source"}>{e.team_id ? "צוותי" : "פלוגתי"}</span>
                             </small>
-                          )}
+                          }
                         </div>
                         {active ? <span className="tag">עכשיו</span> : next?.id === e.id ? <span className="tag">הבא</span> : null}
                       </div>

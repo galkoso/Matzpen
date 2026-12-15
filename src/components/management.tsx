@@ -1,3 +1,4 @@
+import { Calendars } from "./calendars"
 import { useState } from "react"
 import { Button } from "./ui/button"
 import { Props, request, scopes, roles } from "@/lib/client"
@@ -187,7 +188,7 @@ function Organization({ d, send }: Props) {
   )
 }
 export default function Management({ d, send, view }: Props & { view: string }) {
-  const [tab, change] = useState(0),
+  const [tab, change] = useState(() => (location.search.includes("calendar=") ? (view === "admin" ? 5 : 3) : 0)),
     [team, pick] = useState(0),
     [company, setCompany] = useState(0),
     [status, filter] = useState(""),
@@ -199,6 +200,7 @@ export default function Management({ d, send, view }: Props & { view: string }) 
     return (
       <section className="narrow stack">
         <h1>סמ״פ · פלוגת {d.company.name}</h1>
+        <Calendars view={view} />
         <p>הצוותים בפלוגה שלך</p>
         {d.teams
           .filter((t) => t.company_id === d.company.id)
@@ -233,7 +235,7 @@ export default function Management({ d, send, view }: Props & { view: string }) 
     <section className="narrow stack">
       <h1>{admin ? "ניהול מערכת" : "ניהול " + d.team.name}</h1>
       <div className="tabs wrapline">
-        {["חברים", "הזמנות", "מועדי הגשה", ...(admin ? ["מסגרות וקורס", "תוכן"] : [])].map((v, i) => (
+        {["חברים", "הזמנות", "מועדי הגשה", ...(admin ? ["מסגרות וקורס", "תוכן"] : []), "יומנים"].map((v, i) => (
           <button
             className={i === tab ? "active" : ""}
             key={v}
@@ -339,6 +341,7 @@ export default function Management({ d, send, view }: Props & { view: string }) 
       )}
       {tab === 2 && <Deadlines d={d} send={send} team={admin ? team || teams[0]?.id : d.team.id} />}
       {tab === 3 && admin && <Organization d={d} send={send} />}
+      {tab === (admin ? 5 : 3) && <Calendars view={view} />}
       {tab === 4 && admin && <Content d={d} send={send} />}
     </section>
   )
