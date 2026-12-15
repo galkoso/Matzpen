@@ -1109,6 +1109,7 @@ export type Database = {
         Args: { completed: boolean; item: string }
         Returns: boolean
       }
+      upload_orphans: { Args: never; Returns: Json }
     }
     Enums: {
       [_ in never]: never
