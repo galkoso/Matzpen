@@ -1,49 +1,51 @@
-<div dir="rtl">
+# מצפן · Matzpen
 
-# מצפן | Matzpen
+A Hebrew, mobile-first course management PWA. Phase 1 runs locally with fictional accounts, a real local Supabase database and demonstration events. The UI uses right-to-left Hebrew and Israel time.
 
-מצפן היא אפליקציה מתוכננת לניהול שגרת הקורס. במסך אחד יוכלו הצוערים לראות מה קורה עכשיו, מה האירוע הבא ואילו משימות מתקרבות למועד ההגשה.
+## Run locally
 
-**מצב הפרויקט** — שלב האפיון. המאגר מכיל כרגע תיעוד בלבד.
+Install Node 22.22 or compatible Node 22, pnpm 10.13.1 and Docker Desktop. Start Docker, then run these commands from this directory.
 
-## למי מיועדת האפליקציה?
+```sh
+pnpm install --frozen-lockfile
+pnpm setup:local
+pnpm dev
+```
 
-המערכת מיועדת לכ־300 צוערים ב־21 צוותים, בחמש פלוגות ובגדוד אחד. הממשק יתמוך בעברית מימין לשמאל, יותאם תחילה לטלפונים ניידים ויאפשר התקנה במסך הבית כ־PWA.
+Open [localhost:3100](http://localhost:3100). Port 3000 was already occupied on the development machine. The setup command downloads Docker images on first use, applies SQL migrations, seeds fictional data, writes an ignored local environment file if missing, sets up local Vault values and generates TypeScript types. No Google account, paid infrastructure or manual environment configuration is needed. Keep the local Supabase ports on a trusted machine and network. Docker may publish local API and database ports on all interfaces.
 
-## הגרסה הראשונה
+For later sessions run `pnpm db:start` and `pnpm dev`. Run `pnpm jobs:serve` in a separate terminal for scheduled orphan-file cleanup. Stop Next.js with Ctrl+C and use `pnpm db:stop` to stop the local stack while keeping its data.
 
-- **הרשמה** — כניסה באמצעות Google וקוד הזמנה אישי חד־פעמי לשיוך לצוות ולפלוגה. בכניסות הבאות יספיק חשבון Google.
-- **מסך הבית** — היום והשבוע בקורס, הזמן שנותר לסיום, לו״ז יומי ושבועי עם אירועי דוגמה ומשימות קרובות.
-- **משימות ומטלות** — תוכן משותף לכל הצוותים, תג״ב נפרד לכל צוות וסימון ביצוע אישי שניתן לבטל.
-- **התנסויות** — מטרות, הנחיות, דגשים וקבצים מצורפים.
-- **ניהול** — הגדרת תאריכי הקורס, שיוך צוותים לפלוגות, הפקה וביטול של קודי הזמנה, ניהול תכנים ואישור הרשאות.
+| Choose on the sign-in screen | Local identity       | Try                                                                 |
+| ---------------------------- | -------------------- | ------------------------------------------------------------------- |
+| צוער                         | demo1@example.test   | Browse the week, complete and undo a task, select profile positions |
+| ממ״ש                         | demo2@example.test   | Open עוד → ממ״ש for team members, invitations and deadlines         |
+| סמ״פ                         | demo3@example.test   | Open עוד → סמ״פ for the current company                             |
+| מנהל מערכת                   | demo4@example.test   | Open עוד → מנהל מערכת for configuration, access and content         |
+| הרשמה חדשה                   | demo301@example.test | Enter two names and the one-time code MATZPEN-DEMO                  |
 
-## הרשאות
+Use עוד → התנתקות to switch identities. The registration identity becomes a returning user after redemption. The local login buttons are disabled in production builds. The schedule is generated relative to the initial seed date, from ten days before through twenty days after it.
 
-| משתמש | תחום אחריות מתוכנן |
-| --- | --- |
-| צוער | צפייה במידע הרלוונטי אליו וניהול סטטוס ביצוע אישי |
-| ממ״ש | חברי הצוות, חלוקת קודים ושינוי תג״בים בצוות שלו בלבד, כולל תיעוד השינויים |
-| סמ״פ | ניהול היומן של הפלוגה שלו בלבד החל משלב חיבור היומנים |
-| מנהל מערכת | ניהול המסגרות, המשתמשים, ההרשאות, התכנים והחיבורים |
+## Commands
 
-בחירת תפקיד בפרופיל מיועדת לתצוגה בלבד. הרשאות ניהול יחייבו אישור מנהל מערכת וייאכפו בשרת ובמסד הנתונים.
+| Command                                            | Purpose                                                                                            |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `pnpm db:migrate`                                  | Apply pending local SQL migrations                                                                 |
+| `pnpm db:types`                                    | Regenerate SDK types from the local schema                                                         |
+| `pnpm db:seed`                                     | Ensure initial local codes and maintenance settings exist after SQL seed                           |
+| `pnpm db:reset`                                    | **Destructive.** Rebuild only the local database, restore fictional SQL seed and local invitations |
+| `pnpm format:check && pnpm lint && pnpm typecheck` | Static checks                                                                                      |
+| `pnpm test`                                        | Vitest and React Testing Library                                                                   |
+| `pnpm test:db`                                     | pgTAP against local Supabase                                                                       |
+| `pnpm test:integration`                            | API tests with the dev server running                                                              |
+| `pnpm test:auth`                                   | Database and API suites                                                                            |
+| `pnpm exec playwright install chromium`            | Install the browser for testing                                                                    |
+| `pnpm test:e2e`                                    | Playwright with screenshots under test-results/screens                                             |
+| `pnpm test:load`                                   | k6 dashboard workload using Docker Desktop                                                         |
+| `pnpm test:load --writes`                          | k6 completion workload using a temporary item                                                      |
+| `pnpm build`                                       | Compile a production build                                                                         |
+| `pnpm start`                                       | Start production mode on port 3100 after stopping the dev server                                   |
 
-## שלבי הפיתוח
+Use a disposable, freshly seeded environment for test suites. They modify fictional records and can leave history and unused codes. Run browser, integration and load tests sequentially. Keep .env.local private. The initial Google integration is intentionally disconnected.
 
-1. **שגרת הקורס** — תשתית, הרשמה, הרשאות, לו״ז לדוגמה, משימות וממשקי ניהול.
-2. **יומנים** — חיבור לקריאה בלבד של 21 יומנים צוותיים ו־5 יומנים פלוגתיים באמצעות Google Calendar. כל יומן יסונכרן פעם אחת עבור כלל חברי המסגרת.
-3. **כלים אישיים** — אזור אישי, תיעוד יומי פרטי, סכמ״ש, תזכורות ולוח הודעות.
-4. **מדיה ולמידה** — גלריה עם אישור תכנים, חיבור ל־Google Drive ומארזי ידע שבועיים.
-
-בסיום כל שלב ייערכו בדיקות תפקוד והרשאות, יתוקנו תקלות ויתועדו הפערים לפני קבלת אישור להמשך.
-
-## פרטיות וסביבת הפיתוח
-
-- משתמשים בנתונים פיקטיביים ובחשבונות בדיקה בלבד. אין לחבר חשבונות אמיתיים או להעלות מסמכים פנימיים ומידע רגיש או מסווג.
-- אין לאסוף תעודות זהות, מספרים אישיים או תמונות פרופיל.
-- מפתחות ואסימוני גישה יישמרו בצד השרת בלבד. אין להכניס סודות למאגר.
-- מעבר לשימוש אמיתי מותנה בבדיקת הרשאות ובאישור אבטחת מידע.
-
-</div>
-# Matzpen
+See [architecture and recovery](docs/architecture.md) and the [Phase 1 report](docs/phase-1.md).
