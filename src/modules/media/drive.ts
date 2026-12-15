@@ -101,6 +101,14 @@ export class GoogleDrive implements MediaStore {
     const { storageQuota: q } = await this.json<{ storageQuota: { usage: string; limit?: string } }>(API + "about?fields=storageQuota(usage,limit)")
     return { used: Number(q.usage), limit: q.limit ? Number(q.limit) : null }
   }
+  /** One page of non-folder files this app created before a cutoff. drive.file limits the listing to app files. */
+  async owned(before: Date, pageToken?: string) {
+    const q = `mimeType!='${FOLDER}' and trashed=false and createdTime<'${before.toISOString()}'`
+    const params = new URLSearchParams({ q, fields: "nextPageToken,files(id)", pageSize: "100", orderBy: "createdTime" })
+    if (pageToken) params.set("pageToken", pageToken)
+    const page = await this.json<{ files: { id: string }[]; nextPageToken?: string }>(API + "files?" + params)
+    return { ids: page.files.map((f) => f.id), next: page.nextPageToken }
+  }
   /** Used once while connecting: identifies the account and creates the Matzpen root folder. */
   static async setup(access: string, http: typeof fetch = fetch) {
     const headers = { Authorization: "Bearer " + access }

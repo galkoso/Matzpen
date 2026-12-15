@@ -129,3 +129,12 @@ it("treats a missing session as expired so the client starts over", async () => 
   await expect(status("u", 10, gone)).rejects.toEqual(new UploadError("expired"))
   await expect(upload("u", blob(10), gone, () => undefined)).rejects.toEqual(new UploadError("expired"))
 })
+import { orphans } from "../src/modules/jobs/drive"
+it("deletes only Drive files that no live record or folder uses", async () => {
+  expect(orphans(["a", "b", "root", "w", "c"], ["b"], ["w", "root"])).toEqual(["a", "c"])
+  const { store, calls } = drive([() => json({ files: [{ id: "x" }], nextPageToken: "n" })])
+  expect(await store.owned(new Date("2026-12-13T00:00:00Z"), "p")).toEqual({ ids: ["x"], next: "n" })
+  const q = new URL(calls[0].url).searchParams
+  expect(q.get("q")).toBe("mimeType!='application/vnd.google-apps.folder' and trashed=false and createdTime<'2026-12-13T00:00:00.000Z'")
+  expect(q.get("pageToken")).toBe("p")
+})

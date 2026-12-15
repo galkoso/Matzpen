@@ -356,3 +356,10 @@ it("lets granted content managers publish validated learning files and tracks re
     await root.from("knowledge_packages").delete().in("id", ids)
   }
 })
+it("protects scheduled job routes with the cron secret", async () => {
+  const call = (auth?: string) => fetch(origin + "/api/jobs/drive-cleanup", { method: "POST", headers: auth ? { authorization: auth } : {} })
+  expect((await call()).status).toBe(401)
+  expect((await call("Bearer " + "0".repeat(64))).status).toBe(401)
+  expect((await fetch(origin + "/api/jobs/drive-cleanup", { headers: { cookie: a } })).status).toBe(405)
+  expect(await (await call("Bearer " + process.env.CRON_SECRET)).json()).toEqual({ skipped: "mock" })
+})

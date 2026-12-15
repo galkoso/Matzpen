@@ -1010,6 +1010,7 @@ export type Database = {
       cleanup_batch: { Args: never; Returns: string[] }
       dashboard: { Args: { week_start: string }; Returns: Json }
       delete_learning: { Args: { item: string }; Returns: string }
+      drive_maintenance: { Args: { args?: Json; op: string }; Returns: Json }
       finish_cleanup: { Args: { total: number }; Returns: undefined }
       is_disabled: { Args: never; Returns: boolean }
       manage_notices: {
