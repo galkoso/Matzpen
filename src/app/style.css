@@ -675,3 +675,23 @@ details.card {
 .event-inner small {
   flex-wrap: wrap;
 }
+textarea.journal {
+  height: 190px;
+  line-height: 1.8;
+  resize: vertical;
+}
+.week-nav button {
+  min-width: 36px;
+  display: grid;
+  place-items: center;
+}
+.personal-event {
+  border-block-start: 1px solid var(--line);
+  padding-top: 14px;
+  gap: 6px;
+}
+.excerpt {
+  border-inline-start: 3px solid var(--accent);
+  padding-inline-start: 12px;
+  overflow-wrap: anywhere;
+}

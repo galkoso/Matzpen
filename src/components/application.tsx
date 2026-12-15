@@ -1,7 +1,7 @@
 "use client"
 import { useEffect, useState, useRef } from "react"
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Compass, House, ListChecks, BookOpen, Layers3, Menu, LogOut, ChevronLeft, ArrowLeft, ShieldCheck, Users, Building2 } from "lucide-react"
+import { NotebookPen, Compass, House, ListChecks, BookOpen, Layers3, Menu, LogOut, ChevronLeft, ArrowLeft, ShieldCheck, Users, Building2 } from "lucide-react"
 import dynamic from "next/dynamic"
 import { Button } from "./ui/button"
 import { Registration } from "./registration"
@@ -11,6 +11,7 @@ import type { Data } from "@/modules/data"
 import { logout as signOut } from "@/app/logout"
 import { Dashboard } from "./dashboard"
 import { Coursework } from "./coursework"
+const Week = dynamic(() => import("./week"))
 const Management = dynamic(() => import("./management"))
 const nav = [
   ["home", "בית", House],
@@ -51,6 +52,7 @@ function Shell({ google }: { google: boolean }) {
     [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false)
   const lock = useRef(false)
+  const dirtyRef = useRef(false)
   const date = day || local(now),
     week = sunday(date)
   const section = ["manager", "admin", "profile"].includes(view) ? view : "main"
@@ -93,6 +95,10 @@ function Shell({ google }: { google: boolean }) {
     }
   }, [d, view])
   function go(v: string) {
+    if (dirtyRef.current) {
+      alert("יש לסיים את השמירה לפני המעבר")
+      return
+    }
     if (location.search) history.replaceState(null, "", "/")
     setMessage("")
     setView(v)
@@ -137,7 +143,7 @@ function Shell({ google }: { google: boolean }) {
       התנתקות
     </Button>
   )
-  if (query.isError)
+  if (query.isError && !d)
     return (
       <main className="center">
         <h2>לא הצלחנו לטעון את הנתונים</h2>
@@ -240,6 +246,8 @@ function Shell({ google }: { google: boolean }) {
       <main className="wrap content" aria-busy={busy}>
         {view === "home" ? (
           <Dashboard {...{ d, now, date, setDay, go }} />
+        ) : view === "week" ? (
+          <Week dirtyRef={dirtyRef} uid={d.uid} key={d.uid} />
         ) : view === "more" ? (
           <section className="stack narrow">
             <h1>
@@ -248,6 +256,11 @@ function Shell({ google }: { google: boolean }) {
             <p>
               {d.team.name} · פלוגת {d.company.name}
             </p>
+            <button className="card row" onClick={() => go("week")}>
+              <NotebookPen />
+              השבוע שלי
+              <ChevronLeft className="ms-auto" />
+            </button>
             {["profile", ...d.roles].map((v) => {
               const Icon = v === "admin" ? ShieldCheck : v === "deputy" ? Building2 : Users
               return (
