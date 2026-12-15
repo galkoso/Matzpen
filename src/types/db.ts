@@ -518,6 +518,57 @@ export type Database = {
           },
         ]
       }
+      reminders: {
+        Row: {
+          event_id: string | null
+          fixed_at: string | null
+          id: string
+          item_id: string | null
+          kind: string
+          minutes_before: number | null
+          owner_id: string
+          remote_id: string | null
+          source: string | null
+        }
+        Insert: {
+          event_id?: string | null
+          fixed_at?: string | null
+          id?: string
+          item_id?: string | null
+          kind: string
+          minutes_before?: number | null
+          owner_id: string
+          remote_id?: string | null
+          source?: string | null
+        }
+        Update: {
+          event_id?: string | null
+          fixed_at?: string | null
+          id?: string
+          item_id?: string | null
+          kind?: string
+          minutes_before?: number | null
+          owner_id?: string
+          remote_id?: string | null
+          source?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reminders_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "work_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reminders_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       teams: {
         Row: {
           company_id: number
@@ -652,6 +703,18 @@ export type Database = {
         Returns: Json
       }
       provision_admin: { Args: { subject_id: string }; Returns: undefined }
+      reminder_list: {
+        Args: never
+        Returns: {
+          fire_at: string
+          id: string
+          kind: string
+          minutes_before: number
+          target: string
+          target_at: string
+          title: string
+        }[]
+      }
       save_note: {
         Args: {
           changes: Json
@@ -661,6 +724,16 @@ export type Database = {
           note_kind: string
         }
         Returns: number
+      }
+      save_reminder: {
+        Args: {
+          category: string
+          instant: string
+          lead_minutes: number
+          reminder: string
+          target: string
+        }
+        Returns: string
       }
       set_completion: {
         Args: { completed: boolean; item: string }
