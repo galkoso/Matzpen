@@ -1,0 +1,137 @@
+import { beforeAll, it, expect } from "vitest"
+import { createClient } from "@supabase/supabase-js"
+import { local, sunday } from "../src/lib/time"
+import { seal } from "../scripts/crypto.mjs"
+process.loadEnvFile(".env.local")
+const origin = "http://localhost:3100"
+if (process.env.SUPABASE_URL !== "http://127.0.0.1:56421") throw Error("Only local tests")
+const root = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY!)
+async function post(body: unknown, cookie = "", route = "action") {
+  return fetch(origin + "/api/" + route, { method: "POST", headers: { origin, cookie, "content-type": "application/json" }, body: JSON.stringify(body) })
+}
+async function login(n: number) {
+  const r = await post({ op: "login", n })
+  expect(r.status).toBe(200)
+  return r.headers
+    .getSetCookie()
+    .map((x) => x.split(";")[0])
+    .join("; ")
+}
+async function data(cookie: string, view = "main") {
+  return (await fetch(origin + "/api/data?week=" + sunday(local(new Date())) + "&view=" + view, { headers: { cookie } })).json()
+}
+let a: string, m: string, c: string
+beforeAll(async () => {
+  a = await login(4)
+  m = await login(2)
+  c = await login(1)
+}, 30000)
+it("denies unregistered access and CSRF", async () => {
+  expect((await data("")).state).toBe("login")
+  expect((await fetch(origin + "/api/action", { method: "POST", body: "{}" })).status).toBe(403)
+})
+it("rejects self-promotion, cross-team deadlines and code disclosure", async () => {
+  const cadet = await data(c),
+    admin = await data(a, "admin")
+  expect((await post({ op: "role", user: cadet.uid, role: "admin", grant: true }, c)).status).toBe(403)
+  expect(
+    (await post({ op: "deadline", previous: admin.deadlines[0].due, due: new Date().toISOString(), team: 2, id: admin.deadlines[0].item_id }, m)).status,
+  ).toBe(403)
+  const foreign = admin.extra.codes.find((v: { team_id: number }) => v.team_id === 2)
+  expect((await post({ op: "reveal", id: foreign.id }, m)).status).toBe(403)
+  expect((await data(m, "manager")).extra.codes.every((v: { team_id: number }) => v.team_id === 1)).toBe(true)
+})
+it("applies grants and revocations in an existing session", async () => {
+  const { uid } = await data(c)
+  const role = { op: "role", user: uid, role: "deputy" }
+  try {
+    expect((await post({ ...role, grant: true }, a)).ok).toBe(true)
+    expect((await data(c)).roles).toContain("deputy")
+  } finally {
+    await post({ ...role, grant: false }, a)
+  }
+  expect((await data(c)).roles).not.toContain("deputy")
+})
+it("records deadline changes atomically without losing completion and rejects stale edits", async () => {
+  const original = (await data(m)).deadlines[0]
+  const action = { op: "deadline", team: 1, id: original.item_id, previous: original.due, due: new Date(Date.parse(original.due) + 3600000).toISOString() }
+  const done = { op: "complete", id: action.id }
+  try {
+    expect((await post({ ...done, done: true }, c)).ok).toBe(true)
+    expect((await post(action, m)).ok).toBe(true)
+    expect((await post(action, m)).status).toBe(409)
+    expect((await data(c)).done).toContainEqual(expect.objectContaining({ item_id: action.id }))
+    expect((await data(m, "manager")).extra.history[0].item_id).toBe(action.id)
+  } finally {
+    await post({ ...action, due: action.previous, previous: action.due }, m)
+    await post({ ...done, done: false }, c)
+  }
+})
+it("allows exactly one redemption for two simultaneous identities", async () => {
+  const code = crypto.randomUUID(),
+    { hash, cipher } = seal(code)
+  const { data: invite } = await root.from("invitations").insert({ digest: hash, cipher, team_id: 1 }).select().single()
+  const ids: string[] = []
+  try {
+    for (let n = 0; n < 2; n++) {
+      const {
+        data: { user },
+      } = await root.auth.admin.createUser({ email: crypto.randomUUID() + "@example.test", email_confirm: true })
+      ids.push(user!.id)
+    }
+    const results = await Promise.all(
+      ids.map((actor_id) => root.rpc("mutate", { actor_id, op: "register", payload: { hash, first: "בדיקה", last: "מקומית" } })),
+    )
+    expect(results.map((x) => x.data)).toEqual(expect.arrayContaining([true, "invalid"]))
+  } finally {
+    await root.from("audit").delete().in("actor", ids)
+    await root.from("invitations").delete().eq("id", invite.id)
+    await root.from("profiles").delete().in("id", ids)
+    await root.from("attempts").delete().in("actor", ids)
+    for (const id of ids) await root.auth.admin.deleteUser(id)
+  }
+})
+it("accepts direct private PDF uploads and denies non-admin uploads", async () => {
+  expect((await post({ op: "upload" }, c, "files")).status).toBe(403)
+  const { path, url } = await (await post({ op: "upload" }, a, "files")).json()
+  const id = (await data(a)).work[0].id
+  try {
+    expect((await fetch(url, { method: "PUT", headers: { "Content-Type": "application/pdf" }, body: "%PDF-1.4\n%%EOF" })).ok).toBe(true)
+    expect((await post({ op: "attach", path, name: "sample.pdf", id, kind: "work" }, a, "files")).ok).toBe(true)
+    const download = await (await post({ op: "download", path }, c, "files")).json()
+    expect((await fetch(download)).ok).toBe(true)
+  } finally {
+    await post({ op: "detach", path }, a, "files")
+  }
+})
+it("creates tasks and assignments with one deadline per team and blocks cadet edits", async () => {
+  for (const kind of ["task", "assignment"]) {
+    const title = crypto.randomUUID(),
+      draft = { op: "work", kind, title, description: "דוגמה", instructions: "הנחיות", url: "", due: new Date().toISOString() }
+    expect((await post(draft, c)).status).toBe(403)
+    expect((await post(draft, a)).ok).toBe(true)
+    const admin = await data(a)
+    const id = admin.work.find((x: { title: string }) => x.title === title).id
+    try {
+      expect(admin.deadlines.filter((x: { item_id: string }) => x.item_id === id)).toHaveLength(admin.teams.length)
+      expect((await post({ ...draft, id, url: "javascript:alert(1)" }, a)).status).toBe(400)
+    } finally {
+      await root.from("history").delete().eq("item_id", id)
+      await root.from("deadlines").delete().eq("item_id", id)
+      await root.from("work_items").delete().eq("id", id)
+    }
+  }
+})
+it("course positions are informational and cannot change another cadet", async () => {
+  const p = await data(c, "profile"),
+    other = await data(m)
+  const before = p.extra.selected.map((x: { position_id: number; scope: string }) => ({ position: x.position_id, scope: x.scope }))
+  const edit = { op: "positions", values: [{ position: 2, scope: "company" }] }
+  try {
+    expect((await post({ ...edit, user: other.uid }, c)).status).toBe(403)
+    expect((await post({ ...edit, user: p.uid }, c)).ok).toBe(true)
+    expect((await data(c)).roles).toEqual([])
+  } finally {
+    await post({ ...edit, user: p.uid, values: before }, c)
+  }
+})

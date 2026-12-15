@@ -1,0 +1,29 @@
+name: Check Phase 1
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check && pnpm lint && pnpm typecheck
+      - run: pnpm test
+      - run: pnpm setup:local
+      - run: git diff --exit-code src/types/db.ts
+      - run: pnpm test:db
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: |
+          pnpm dev > /tmp/matzpen.log 2>&1 &
+          curl --retry 20 --retry-connrefused --retry-delay 2 --fail http://localhost:3100/
+          pnpm test:integration
+          pnpm test:e2e
+      - run: pnpm build
