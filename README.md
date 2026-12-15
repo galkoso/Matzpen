@@ -1,6 +1,6 @@
 # מצפן · Matzpen
 
-A Hebrew, mobile-first course management PWA. Phases 1–3 run locally with fictional accounts, a real local Supabase database and demonstration events. The UI uses right-to-left Hebrew and Israel time.
+A Hebrew, mobile-first course management PWA. Phases 1–4 run locally with fictional accounts, a real local Supabase database and demonstration events. The UI uses right-to-left Hebrew and Israel time.
 
 ## Run locally
 
@@ -37,6 +37,12 @@ See the [Phase 2 verification report](docs/phase-2.md) for screenshots, architec
 After pulling the Phase 3 changes, run `pnpm setup:local` to apply the new migrations. Open עוד → השבוע שלי for the private journal and weekly summary, עוד → התזכורות שלי for reminders and עוד → לוח מודעות for announcements. A fresh database (`pnpm db:reset`) includes two sample announcements. The administrator holds the only seeded publishing grants. Grant publishing to other users under מנהל מערכת → הרשאות פרסום.
 
 See the [Phase 3 verification report](docs/phase-3.md).
+
+## Gallery and learning center
+
+After pulling the Phase 4 changes, run `pnpm db:stop && pnpm setup:local` so the larger local upload limit and the new migrations apply. Open עוד → גלריה to upload photos and videos, follow their status and browse approved media. Administrators moderate under גלריה → ניהול מדיה. Open עוד → מרכז למידה for weekly knowledge packages and reading status. Administrators can grant the מנהל תוכן permission to any user under מנהל מערכת → חברים. Locally, media is stored in a private Supabase Storage bucket instead of Google Drive.
+
+See the [Phase 4 verification report](docs/phase-4.md).
 
 ## Commands
 
