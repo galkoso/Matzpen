@@ -733,3 +733,6 @@ textarea.journal {
   align-items: center;
   gap: 4px;
 }
+.package {
+  border-inline-start: 4px solid var(--accent);
+}
