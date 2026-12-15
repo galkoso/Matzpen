@@ -1,13 +1,18 @@
 import { useRef, useState } from "react"
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query"
-import { Images, Upload, RotateCcw, Check, X, Trash2, Film, HardDrive, Download } from "lucide-react"
+import { Images, ImageOff, Upload, RotateCcw, Check, X, Trash2, Film, HardDrive, Download } from "lucide-react"
 import { request } from "@/lib/client"
+import { derivatives } from "@/modules/media/derive"
+import { status, upload, UploadError, type Reply, type Transport } from "@/modules/media/resumable"
 import { local } from "@/lib/time"
 import type { Data } from "@/modules/data"
 import type { Tables } from "@/types/db"
 import { Button } from "./ui/button"
 import { Input } from "./ui/input"
-type Item = Omit<Tables<"media_files">, "uploader" | "fingerprint" | "provider" | "remote_id" | "stored_at" | "reviewed_by" | "reviewed_at">
+type Item = Omit<Tables<"media_files">, "uploader" | "fingerprint" | "provider" | "remote_id" | "stored_at" | "reviewed_by" | "reviewed_at"> & {
+  thumbUrl: string | null
+  previewUrl: string | null
+}
 type Page = {
   items: Item[]
   categories: Tables<"media_categories">[]
@@ -38,16 +43,40 @@ export function check(file: File) {
   if (file.size > (file.type.startsWith("video/") ? LIMIT.video : LIMIT.image)) return file.type.startsWith("video/") ? "וידאו עד 2 ג״ב" : "תמונה עד 25 מ״ב"
   return ""
 }
-function put(url: string, headers: Record<string, string>, file: File, progress: (n: number) => void) {
-  return new Promise<void>((resolve, reject) => {
+/** PUTs one resumable chunk or status query. Google answers 308 with the received range. */
+const send: Transport = (url, headers, body, progress) =>
+  new Promise<Reply>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open("PUT", url)
     for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v)
-    xhr.upload.onprogress = (e) => e.lengthComputable && progress(e.loaded / e.total)
-    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(Error("ההעלאה נכשלה")))
-    xhr.onerror = () => reject(Error("החיבור נקטע. נסו שוב"))
-    xhr.send(file)
+    xhr.upload.onprogress = (e) => progress(e.loaded)
+    xhr.onload = () => resolve({ status: xhr.status, range: xhr.getResponseHeader("Range") })
+    xhr.onerror = () => reject(new UploadError("network", "החיבור נקטע. אפשר להמשיך מהנקודה שנעצרה"))
+    xhr.send(body)
   })
+async function attach(id: string, file: File) {
+  const { thumb, preview } = await derivatives(file)
+  if (!thumb) return
+  const slots = await request("media", { op: "derive", id })
+  const put = (url: string, body: Blob) => fetch(url, { method: "PUT", headers: { "Content-Type": "image/jpeg", "x-upsert": "true" }, body })
+  await put(slots.thumb, thumb)
+  if (preview && slots.preview) await put(slots.preview, preview)
+  await request("media", { op: "derived", id })
+}
+type Saved = { id: string; url: string; headers: Record<string, string>; at: number }
+const slot = (uid: string, print: string) => "matzpen-upload:" + uid + ":" + print
+/** Remembers an open session so a retry or a reload continues instead of restarting. Sessions last a week. */
+const sessions = {
+  get(uid: string, print: string) {
+    try {
+      const v = JSON.parse(localStorage.getItem(slot(uid, print)) ?? "null") as Saved | null
+      return v && Date.now() - v.at < 6 * 86400000 ? v : null
+    } catch {
+      return null
+    }
+  },
+  set: (uid: string, print: string, v: Saved) => localStorage.setItem(slot(uid, print), JSON.stringify(v)),
+  drop: (uid: string, print: string) => localStorage.removeItem(slot(uid, print)),
 }
 type Job = { key: string; file: File; state: "waiting" | "uploading" | "done" | "failed"; progress: number; error: string }
 function Uploader({ d, categories, enabled }: { d: Data; categories: Page["categories"]; enabled: boolean }) {
@@ -61,24 +90,46 @@ function Uploader({ d, categories, enabled }: { d: Data; categories: Page["categ
   const update = (key: string, patch: Partial<Job>) => setJobs((all) => all.map((j) => (j.key === key ? { ...j, ...patch } : j)))
   async function run(job: Job) {
     update(job.key, { state: "uploading", progress: 0, error: "" })
-    let id = ""
+    let id = "",
+      print = ""
     try {
-      const meta = {
-        name: job.file.name.replace(/[/\\]/g, "_").slice(0, 200),
-        mime: job.file.type,
-        size: job.file.size,
-        fingerprint: await fingerprint(job.file),
-        day,
-        category: category ? Number(category) : null,
-        candidate,
+      print = await fingerprint(job.file)
+      const onProgress = (progress: number) => update(job.key, { progress })
+      let saved = sessions.get(d.uid, print),
+        from = 0
+      if (saved)
+        try {
+          from = await status(saved.url, job.file.size, send)
+        } catch {
+          sessions.drop(d.uid, print)
+          saved = null
+        }
+      if (!saved) {
+        const meta = {
+          name: job.file.name.replace(/[/\\]/g, "_").slice(0, 200),
+          mime: job.file.type,
+          size: job.file.size,
+          fingerprint: print,
+          day,
+          category: category ? Number(category) : null,
+          candidate,
+        }
+        const started = await request("media", { op: "begin", file: meta })
+        saved = { id: started.id, url: started.upload.url, headers: started.upload.headers, at: Date.now() }
+        sessions.set(d.uid, print, saved)
       }
-      const started = await request("media", { op: "begin", file: meta })
-      id = started.id
-      await put(started.upload.url, started.upload.headers, job.file, (progress) => update(job.key, { progress }))
+      id = saved.id
+      const headers = saved.headers
+      await upload(saved.url, job.file, (url, h, body, p) => send(url, body ? { ...headers, ...h } : h, body, p), onProgress, from)
       await request("media", { op: "stored", id })
+      // Thumbnails are best effort. The upload already succeeded.
+      await attach(id, job.file).catch(() => undefined)
+      sessions.drop(d.uid, print)
       update(job.key, { state: "done", progress: 1 })
     } catch (e) {
       if (id) await request("media", { op: "failed", id }).catch(() => undefined)
+      // An expired or rejected session cannot be continued. Keep network interruptions resumable.
+      if (print && !(e instanceof UploadError && e.code === "network")) sessions.drop(d.uid, print)
       update(job.key, { state: "failed", error: e instanceof TypeError ? "אין חיבור לרשת" : (e as Error).message })
     }
   }
@@ -166,7 +217,7 @@ function Uploader({ d, categories, enabled }: { d: Data; categories: Page["categ
                 {j.state === "failed" && !check(j.file) && (
                   <Button variant="outline" className="ms-auto" onClick={() => run(j).then(() => client.invalidateQueries({ queryKey: ["course", "media"] }))}>
                     <RotateCcw size={16} />
-                    ניסיון חוזר
+                    המשך העלאה
                   </Button>
                 )}
               </div>
@@ -177,13 +228,26 @@ function Uploader({ d, categories, enabled }: { d: Data; categories: Page["categ
     </div>
   )
 }
-function Preview({ item }: { item: Item }) {
-  const src = "/api/media/file?id=" + item.id
-  return item.mime.startsWith("video/") ? (
-    <video src={src} controls preload="metadata" playsInline />
-  ) : (
-    // eslint-disable-next-line @next/next/no-img-element -- private, permission-checked media cannot use the public image optimizer.
-    <img src={src} alt={item.name} loading="lazy" decoding="async" />
+/** Gallery tiles use small device-made thumbnails. Moderators see the original, or the JPEG preview for HEIC. */
+function Preview({ item, review }: { item: Item; review?: boolean }) {
+  const original = "/api/media/file?id=" + item.id
+  if (item.mime.startsWith("video/"))
+    return <video src={original} poster={item.thumbUrl ?? undefined} controls preload={item.thumbUrl ? "none" : "metadata"} playsInline />
+  const heif = item.mime === "image/heic" || item.mime === "image/heif"
+  const full = heif ? item.previewUrl : original
+  const shown = review ? (full ?? item.thumbUrl) : (item.thumbUrl ?? full)
+  if (!shown)
+    return (
+      <a className="no-preview" href={original} download={item.name}>
+        <ImageOff />
+        אין תצוגה מקדימה בדפדפן זה · הורדה
+      </a>
+    )
+  return (
+    <a href={full ?? shown} target="_blank" rel="noopener noreferrer" aria-label={"פתיחת " + item.name}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- private, permission-checked media cannot use the public image optimizer. */}
+      <img src={shown} alt={item.name} loading="lazy" decoding="async" />
+    </a>
   )
 }
 function useMedia(params: Record<string, string>) {
@@ -196,7 +260,7 @@ function useMedia(params: Record<string, string>) {
     staleTime: 30000,
   })
 }
-function Grid({ d, q, children }: { d: Data; q: ReturnType<typeof useMedia>; children?: (item: Item) => React.ReactNode }) {
+function Grid({ d, q, review, children }: { d: Data; q: ReturnType<typeof useMedia>; review?: boolean; children?: (item: Item) => React.ReactNode }) {
   const items = q.data?.pages.flatMap((p) => p.items) ?? []
   const team = (id: number) => d.teams.find((t) => t.id === id)?.name
   if (q.isLoading) return <p>טוענים…</p>
@@ -207,7 +271,7 @@ function Grid({ d, q, children }: { d: Data; q: ReturnType<typeof useMedia>; chi
       <div className="media-grid">
         {items.map((item) => (
           <article key={item.id} className="card media-tile">
-            <Preview item={item} />
+            <Preview item={item} review={review} />
             <div className="row wrapline">
               <span className="tag">שבוע {item.week}</span>
               {item.candidate && (
@@ -339,7 +403,7 @@ function Review({ d }: { d: Data }) {
         ])}
       </div>
       {error && <p className="danger">{error}</p>}
-      <Grid d={d} q={q}>
+      <Grid d={d} q={q} review>
         {(item) => (
           <div className="row wrapline">
             {item.status !== "approved" && (

@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { handle, rows, Failure, identity } from "@/lib/server"
+import { handle, rows, Failure, member } from "@/lib/server"
 import type { Database } from "@/types/db"
 const audience = z.string().regex(/^(team|company|battalion):[1-9]\d{0,8}$/)
 const action = z.discriminatedUnion("op", [
@@ -21,7 +21,7 @@ export function GET(req: Request) {
     const mode = new URL(req.url).searchParams.get("mode")
     if (mode === "important")
       return rows(await db.from("announcements").select("id,title").eq("important", true).order("published_at", { ascending: false }).limit(3))
-    const uid = await identity(db)
+    const uid = await member(db)
     if (!uid) throw new Failure(401)
     if (mode === "grants") {
       const admin = rows(await db.from("user_roles").select("role").eq("user_id", uid).eq("role", "admin"))

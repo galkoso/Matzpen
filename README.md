@@ -1,6 +1,6 @@
 # מצפן · Matzpen
 
-A Hebrew, mobile-first course management PWA. Phases 1–4 run locally with fictional accounts, a real local Supabase database and demonstration events. The UI uses right-to-left Hebrew and Israel time.
+A Hebrew, mobile-first course management PWA. Phases 1–5 run locally with fictional accounts, a real local Supabase database and demonstration events. The UI uses right-to-left Hebrew and Israel time.
 
 ## Run locally
 
@@ -44,9 +44,13 @@ After pulling the Phase 4 changes, run `pnpm db:stop && pnpm setup:local` so the
 
 See the [Phase 4 verification report](docs/phase-4.md).
 
+## Hardening and push reminders
+
+After pulling the Phase 5 changes, run `pnpm setup:local` again. It adds a cron secret and VAPID keys to `.env.local`, so restart `pnpm dev` afterwards. Turn on device notifications under עוד → התזכורות שלי → הגדרות התראות. See the [Phase 5 report](docs/phase-5.md) for resumable uploads, thumbnails, Drive cleanup, push delivery and load results. Run the content load test with `node scripts/load.mjs --production-build --content` against `pnpm build && pnpm exec next start -H 127.0.0.1 -p 3101`.
+
 ## Next steps
 
-All four phases run locally only. Before real use, follow the [go-live checklist](docs/next-steps.md): verify Google Drive, Calendar and sign-in with a test account, prepare hosted environments, test on real phones, and run load and cost checks.
+All phases run locally only. Before real use, follow the [go-live checklist](docs/next-steps.md): verify Google Drive, Calendar and sign-in with a test account, prepare hosted environments, test on real phones, and run load and cost checks.
 
 ## Commands
 

@@ -357,11 +357,14 @@ test("cadet uploads several photos with progress, administrator moderates and th
     const approved = manager.locator(`img[alt="${names[0]}"]`)
     await expect(approved).toBeVisible()
     await expect.poll(() => approved.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(160)
+    // The gallery serves the device-made thumbnail; the moderator saw the original.
+    await expect(approved).toHaveAttribute("src", /\/storage\/v1\/object\/sign\/thumbs\/t\//)
     await expect(manager.locator(`img[alt="${names[1]}"]`)).toHaveCount(0)
     await screenshot(manager, "gallery")
   } finally {
     const { data } = await root.from("media_files").select("id").in("name", names)
     await root.storage.from("media").remove((data ?? []).map((r) => "uploads/" + r.id))
+    await root.storage.from("thumbs").remove((data ?? []).map((r) => "t/" + r.id + ".jpg"))
     await root.from("media_files").delete().in("name", names)
   }
 })
@@ -423,5 +426,80 @@ test("administrator publishes a knowledge package and the cadet opens it and tra
     await root.storage.from("learning").remove((files ?? []).flatMap((f) => (f.path ? [f.path] : [])))
     await root.from("learning_resources").delete().in("package_id", ids)
     await root.from("knowledge_packages").delete().in("id", ids)
+  }
+})
+test("an interrupted large video upload continues from where it stopped", async ({ page: p }) => {
+  const name = "וידאו-" + Date.now() + ".mp4"
+  const video = Buffer.alloc(20 * 1024 * 1024)
+  video.write("\0\0\0\x18ftypmp42", 0, "latin1")
+  video.writeUInt32BE(Date.now() % 2 ** 32, 64)
+  const ranges: string[] = []
+  let dropped = false
+  await p.route("**/api/media/session?**", async (route) => {
+    const range = route.request().headers()["content-range"]
+    ranges.push(range)
+    // Simulate losing the connection on the second chunk.
+    if (!dropped && range.startsWith("bytes 8388608-")) {
+      dropped = true
+      return route.abort("connectionreset")
+    }
+    return route.continue()
+  })
+  try {
+    await login(p, "צוער")
+    await click(p, "עוד")
+    await click(p, "גלריה")
+    await click(p, "העלאה")
+    await p.getByLabel("קבצים (תמונות עד 25 מ״ב, וידאו עד 2 ג״ב)").setInputFiles({ name, mimeType: "video/mp4", buffer: video })
+    await click(p, "העלאת הקבצים")
+    await expect(p.getByText("החיבור נקטע. אפשר להמשיך מהנקודה שנעצרה")).toBeVisible()
+    await expect(p.getByLabel("התקדמות " + name)).toHaveAttribute("value", "0.4")
+    await screenshot(p, "gallery-resume")
+    const before = ranges.length
+    await click(p, "המשך העלאה")
+    await expect(p.getByText("הועלה וממתין לאישור")).toBeVisible()
+    expect(ranges.slice(before)).toEqual(["bytes */20971520", "bytes 8388608-16777215/20971520", "bytes 16777216-20971519/20971520"])
+  } finally {
+    const { data } = await root.from("media_files").select("id").eq("name", name)
+    await root.storage.from("media").remove((data ?? []).map((r) => "uploads/" + r.id))
+    await root.storage.from("thumbs").remove((data ?? []).map((r) => "t/" + r.id + ".jpg"))
+    await root.from("media_files").delete().eq("name", name)
+  }
+})
+test("cadet turns on reminder notifications for this device and sign-out removes it", async ({ page: p, context }) => {
+  const owner = "00000000-0000-4000-8000-000000000001"
+  test.skip(!!(await root.from("push_subscriptions").select("id").eq("user_id", owner)).data?.length, "preserve existing devices")
+  await context.grantPermissions(["notifications"])
+  // Headless Chromium has no push service and reports notifications as denied. Stub those browser pieces only.
+  await p.addInitScript(() => {
+    Object.defineProperty(Notification, "permission", { get: () => "granted" })
+    Notification.requestPermission = async () => "granted"
+    let sub: object | null = null
+    const make = () => ({
+      endpoint: "http://127.0.0.1:9/push/e2e",
+      toJSON: () => ({ endpoint: "http://127.0.0.1:9/push/e2e", keys: { p256dh: "B" + "A".repeat(86), auth: "C".repeat(22) } }),
+      unsubscribe: async () => ((sub = null), true),
+    })
+    PushManager.prototype.subscribe = async () => (sub = make()) as unknown as PushSubscription
+    PushManager.prototype.getSubscription = async () => sub as unknown as PushSubscription
+  })
+  try {
+    await login(p, "צוער")
+    await click(p, "עוד")
+    await click(p, "התזכורות שלי")
+    await p.getByText("הגדרות התראות").click()
+    await expect(p.getByText("התראות כשהאפליקציה סגורה")).toBeVisible()
+    await click(p, "הפעלת התראות במכשיר זה")
+    await expect(p.getByRole("button", { name: "כיבוי התראות במכשיר זה" })).toBeVisible()
+    await expect
+      .poll(async () => (await root.from("push_subscriptions").select("endpoint").eq("user_id", owner)).data?.map((x) => x.endpoint))
+      .toEqual(["http://127.0.0.1:9/push/e2e"])
+    await screenshot(p, "push-settings")
+    await click(p, "עוד")
+    await click(p, "התנתקות")
+    await expect(p.getByText("באיזה תפקיד להיכנס?")).toBeVisible()
+    expect((await root.from("push_subscriptions").select("id").eq("user_id", owner)).data).toHaveLength(0)
+  } finally {
+    await root.from("push_subscriptions").delete().eq("user_id", owner)
   }
 })

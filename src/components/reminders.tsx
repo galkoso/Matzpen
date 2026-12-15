@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo } from "react"
 import { Bell, Plus, AlarmClock, Trash2, Pencil } from "lucide-react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { request } from "@/lib/client"
+import * as push from "@/lib/push"
 import { local, utc } from "@/lib/time"
 import type { Data } from "@/modules/data"
 import { Button } from "./ui/button"
@@ -53,6 +54,45 @@ export function ReminderBar({ uid, now, go }: { uid: string; now: Date; go: (s: 
     </button>
   )
 }
+function PushSettings() {
+  const [mode, setMode] = useState<Awaited<ReturnType<typeof push.state>> | "loading">("loading")
+  const [note, setNote] = useState("")
+  useEffect(() => {
+    push.state().then(setMode, () => setMode("unsupported"))
+  }, [])
+  if (mode === "loading" || mode === "unconfigured") return null
+  return (
+    <div className="stack">
+      <b>התראות כשהאפליקציה סגורה</b>
+      {mode === "unsupported" ? (
+        <p>הדפדפן הזה אינו תומך בהתראות כשהאפליקציה סגורה. באייפון, הוסיפו את מצפן למסך הבית (iOS 16.4 ומעלה) ופתחו אותו משם.</p>
+      ) : mode === "blocked" ? (
+        <p>ההתראות חסומות בהגדרות הדפדפן. אפשר לאשר אותן מחדש בהגדרות האתר.</p>
+      ) : (
+        <>
+          <p>{mode === "on" ? "המכשיר הזה יקבל התראה כשתזכורת מגיעה, גם כשמצפן סגור." : "קבלו התראה במכשיר הזה כשתזכורת מגיעה, גם כשמצפן סגור."}</p>
+          <Button
+            variant="outline"
+            onClick={async () => {
+              setNote("")
+              try {
+                if (mode === "on") await push.disable()
+                else await push.enable()
+                setMode(await push.state())
+              } catch (e) {
+                setNote((e as Error).message || "ההפעלה נכשלה")
+              }
+            }}
+          >
+            {mode === "on" ? "כיבוי התראות במכשיר זה" : "הפעלת התראות במכשיר זה"}
+          </Button>
+        </>
+      )}
+      {note && <small className="danger">{note}</small>}
+      <small>ההתראה מציגה טקסט כללי בלבד. פרטי התזכורת נשארים באפליקציה.</small>
+    </div>
+  )
+}
 function BrowserSettings({ uid }: { uid: string }) {
   const [active, set] = useState(() => localStorage.getItem(pref(uid)) === "yes")
   const [note, info] = useState("")
@@ -60,10 +100,7 @@ function BrowserSettings({ uid }: { uid: string }) {
     <details className="card">
       <summary>הגדרות התראות</summary>
       <div className="stack">
-        <p>
-          התזכורות מופיעות באפליקציה. אפשר להפעיל התראות דפדפן במכשיר הזה כשהאפליקציה פתוחה. חלק מהדפדפנים מגבילים התראות ברקע. אין התראות דחיפה של מערכת ההפעלה
-          כשהאפליקציה סגורה.
-        </p>
+        <p>התזכורות מופיעות באפליקציה. כאן אפשר להפעיל התראות דפדפן כשהאפליקציה פתוחה, והתראות למכשיר כשהיא סגורה.</p>
         <Button
           variant="outline"
           onClick={async () => {
@@ -81,6 +118,7 @@ function BrowserSettings({ uid }: { uid: string }) {
           {active ? "כיבוי התראות דפדפן" : "הפעלת התראות דפדפן"}
         </Button>
         {note && <p role="status">{note}</p>}
+        <PushSettings />
       </div>
     </details>
   )

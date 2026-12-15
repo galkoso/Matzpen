@@ -615,6 +615,7 @@ export type Database = {
           id: string
           mime: string
           name: string
+          preview: boolean
           provider: string
           remote_id: string | null
           reviewed_at: string | null
@@ -624,6 +625,7 @@ export type Database = {
           stored_at: string | null
           taken_on: string
           team_id: number
+          thumb: boolean
           upload: string
           uploader: string
           uploader_name: string
@@ -638,6 +640,7 @@ export type Database = {
           id?: string
           mime: string
           name: string
+          preview?: boolean
           provider: string
           remote_id?: string | null
           reviewed_at?: string | null
@@ -647,6 +650,7 @@ export type Database = {
           stored_at?: string | null
           taken_on: string
           team_id: number
+          thumb?: boolean
           upload?: string
           uploader: string
           uploader_name: string
@@ -661,6 +665,7 @@ export type Database = {
           id?: string
           mime?: string
           name?: string
+          preview?: boolean
           provider?: string
           remote_id?: string | null
           reviewed_at?: string | null
@@ -670,6 +675,7 @@ export type Database = {
           stored_at?: string | null
           taken_on?: string
           team_id?: number
+          thumb?: boolean
           upload?: string
           uploader?: string
           uploader_name?: string
@@ -817,6 +823,67 @@ export type Database = {
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      push_subscriptions: {
+        Row: {
+          auth: string
+          created_at: string
+          endpoint: string
+          id: string
+          p256dh: string
+          user_id: string
+        }
+        Insert: {
+          auth: string
+          created_at?: string
+          endpoint: string
+          id?: string
+          p256dh: string
+          user_id: string
+        }
+        Update: {
+          auth?: string
+          created_at?: string
+          endpoint?: string
+          id?: string
+          p256dh?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "push_subscriptions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      reminder_deliveries: {
+        Row: {
+          fire_at: string
+          reminder_id: string
+          sent_at: string
+        }
+        Insert: {
+          fire_at: string
+          reminder_id: string
+          sent_at?: string
+        }
+        Update: {
+          fire_at?: string
+          reminder_id?: string
+          sent_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reminder_deliveries_reminder_id_fkey"
+            columns: ["reminder_id"]
+            isOneToOne: false
+            referencedRelation: "reminders"
             referencedColumns: ["id"]
           },
         ]
@@ -1001,11 +1068,16 @@ export type Database = {
       }
       calendar_list: { Args: never; Returns: Json }
       calendar_summary: { Args: never; Returns: Json }
+      claim_reminders: { Args: never; Returns: Json }
       cleanup_batch: { Args: never; Returns: string[] }
       dashboard: { Args: { week_start: string }; Returns: Json }
       delete_learning: { Args: { item: string }; Returns: string }
+      delete_subscription: { Args: { target: string }; Returns: boolean }
+      drive_maintenance: { Args: { args?: Json; op: string }; Returns: Json }
+      drop_subscription: { Args: { target: string }; Returns: undefined }
       finish_cleanup: { Args: { total: number }; Returns: undefined }
       is_disabled: { Args: never; Returns: boolean }
+      learning_snapshot: { Args: never; Returns: Json }
       manage_notices: {
         Args: never
         Returns: {
@@ -1027,10 +1099,20 @@ export type Database = {
         }
       }
       mark_read: { Args: { done: boolean; resource: string }; Returns: boolean }
+      media_derived: {
+        Args: {
+          actor_id: string
+          has_preview: boolean
+          has_thumb: boolean
+          item: string
+        }
+        Returns: boolean
+      }
       media_job: {
         Args: { actor_id: string; args?: Json; op: string }
         Returns: Json
       }
+      media_page: { Args: { f?: Json; view: string }; Returns: Json }
       mutate: {
         Args: { actor_id: string; op: string; payload: Json }
         Returns: Json
@@ -1105,11 +1187,16 @@ export type Database = {
         }
         Returns: string
       }
+      save_subscription: {
+        Args: { key: string; secret: string; target: string }
+        Returns: boolean
+      }
       set_completion: {
         Args: { completed: boolean; item: string }
         Returns: boolean
       }
       upload_orphans: { Args: never; Returns: Json }
+      whoami: { Args: never; Returns: string }
     }
     Enums: {
       [_ in never]: never

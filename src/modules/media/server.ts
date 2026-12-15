@@ -1,6 +1,6 @@
 import { randomBytes, createHash } from "node:crypto"
 import { z } from "zod"
-import { Failure, privileged, demo, identity, type DB } from "@/lib/server"
+import { Failure, privileged, demo, member, type DB } from "@/lib/server"
 import { Google, CalendarError, type Token } from "../../../supabase/functions/_shared/calendar"
 import type { Json } from "@/types/db"
 import { GoogleDrive } from "./drive"
@@ -24,7 +24,7 @@ export function job(actor_id: string): Job {
   }
 }
 export async function actor(db: DB) {
-  const id = await identity(db)
+  const id = await member(db)
   if (!id) throw new Failure(401)
   return id
 }
@@ -125,12 +125,55 @@ export async function moderate(db: DB, id: string, status: "approved" | "rejecte
   const { provider, remote } = (await run("moderate", { id, status })) as { provider: "google" | "mock"; remote: string }
   if (status === "removed")
     try {
+      await thumbs().remove(derivatives(id))
       await (await storeFor(run, provider)).remove(remote)
     } catch {
       // The record is already removed from the gallery. Log for manual cleanup without provider details.
       console.warn(JSON.stringify({ event: "media_remove_failed", id }))
     }
   return true
+}
+/** Device-made JPEG derivatives live in a private bucket at fixed paths. */
+const thumbs = () => privileged().storage.from("thumbs")
+const derivatives = (id: string) => ["t/" + id + ".jpg", "p/" + id + ".jpg"]
+const HEIF = ["image/heic", "image/heif"]
+/** Upload slots for the uploader's own thumbnail and, for HEIC/HEIF, a full-size JPEG preview. */
+export async function derive(db: DB, id: string) {
+  await actor(db)
+  const row = (await db.from("media_files").select("mime,upload,uploader").eq("id", id).maybeSingle()).data
+  if (!row || row.upload !== "stored" || row.uploader !== (await member(db))) throw new Failure(404, "הקובץ לא נמצא")
+  const [t, p] = derivatives(id)
+  const slot = async (path: string) => {
+    const { data, error } = await thumbs().createSignedUploadUrl(path, { upsert: true })
+    if (error) throw new Failure(503, "האחסון אינו זמין כרגע")
+    return data.signedUrl
+  }
+  return { thumb: await slot(t), preview: HEIF.includes(row.mime) ? await slot(p) : null }
+}
+/** Accepts only small, real JPEG files before linking them to the record. */
+export async function derived(db: DB, id: string) {
+  const uid = await actor(db)
+  const ok = async (path: string) => {
+    const { data } = await thumbs().download(path)
+    if (!data) return false
+    const head = new Uint8Array(await data.slice(0, 3).arrayBuffer())
+    if (data.size <= 2097152 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return true
+    await thumbs().remove([path])
+    return false
+  }
+  const [t, p] = derivatives(id)
+  const [thumb, preview] = await Promise.all([ok(t), ok(p)])
+  const { error } = await privileged().rpc("media_derived", { actor_id: uid, item: id, has_thumb: thumb, has_preview: preview })
+  if (error) throw new Failure(403)
+  return { thumb, preview }
+}
+/** Signed links for derivatives the caller is allowed to see. Rows come from an RLS-filtered query. */
+export async function links(items: { id: string; thumb: boolean; preview: boolean }[]) {
+  const paths = items.flatMap((i) => [...(i.thumb ? ["t/" + i.id + ".jpg"] : []), ...(i.preview ? ["p/" + i.id + ".jpg"] : [])])
+  if (!paths.length) return items.map((i) => ({ ...i, thumbUrl: null, previewUrl: null }))
+  const { data } = await thumbs().createSignedUrls(paths, 3600)
+  const url = new Map((data ?? []).map((x) => [x.path, x.signedUrl]))
+  return items.map((i) => ({ ...i, thumbUrl: url.get("t/" + i.id + ".jpg") ?? null, previewUrl: url.get("p/" + i.id + ".jpg") ?? null }))
 }
 /** Streams media through the API so Drive links and tokens never reach the browser. */
 const CHUNK = 4 * 1024 * 1024
