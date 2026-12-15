@@ -477,6 +477,242 @@ export type Database = {
           },
         ]
       }
+      knowledge_packages: {
+        Row: {
+          description: string
+          id: string
+          published: boolean
+          title: string
+          updated_at: string
+          week: number
+        }
+        Insert: {
+          description?: string
+          id?: string
+          published?: boolean
+          title: string
+          updated_at?: string
+          week: number
+        }
+        Update: {
+          description?: string
+          id?: string
+          published?: boolean
+          title?: string
+          updated_at?: string
+          week?: number
+        }
+        Relationships: []
+      }
+      learning_resource_reads: {
+        Row: {
+          read_at: string
+          resource_id: string
+          user_id: string
+        }
+        Insert: {
+          read_at?: string
+          resource_id: string
+          user_id: string
+        }
+        Update: {
+          read_at?: string
+          resource_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_resource_reads_resource_id_fkey"
+            columns: ["resource_id"]
+            isOneToOne: false
+            referencedRelation: "learning_resources"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learning_resource_reads_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      learning_resources: {
+        Row: {
+          description: string
+          file_name: string | null
+          id: string
+          kind: string
+          package_id: string | null
+          path: string | null
+          published: boolean
+          size: number | null
+          title: string
+          updated_at: string
+          url: string | null
+          week: number
+        }
+        Insert: {
+          description?: string
+          file_name?: string | null
+          id?: string
+          kind: string
+          package_id?: string | null
+          path?: string | null
+          published?: boolean
+          size?: number | null
+          title: string
+          updated_at?: string
+          url?: string | null
+          week: number
+        }
+        Update: {
+          description?: string
+          file_name?: string | null
+          id?: string
+          kind?: string
+          package_id?: string | null
+          path?: string | null
+          published?: boolean
+          size?: number | null
+          title?: string
+          updated_at?: string
+          url?: string | null
+          week?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_resources_package_id_fkey"
+            columns: ["package_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_packages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      media_categories: {
+        Row: {
+          id: number
+          name: string
+        }
+        Insert: {
+          id?: never
+          name: string
+        }
+        Update: {
+          id?: never
+          name?: string
+        }
+        Relationships: []
+      }
+      media_files: {
+        Row: {
+          candidate: boolean
+          category_id: number | null
+          company_id: number
+          created_at: string
+          fingerprint: string
+          id: string
+          mime: string
+          name: string
+          provider: string
+          remote_id: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          size: number
+          status: string
+          stored_at: string | null
+          taken_on: string
+          team_id: number
+          upload: string
+          uploader: string
+          uploader_name: string
+          week: number
+        }
+        Insert: {
+          candidate?: boolean
+          category_id?: number | null
+          company_id: number
+          created_at?: string
+          fingerprint: string
+          id?: string
+          mime: string
+          name: string
+          provider: string
+          remote_id?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          size: number
+          status?: string
+          stored_at?: string | null
+          taken_on: string
+          team_id: number
+          upload?: string
+          uploader: string
+          uploader_name: string
+          week: number
+        }
+        Update: {
+          candidate?: boolean
+          category_id?: number | null
+          company_id?: number
+          created_at?: string
+          fingerprint?: string
+          id?: string
+          mime?: string
+          name?: string
+          provider?: string
+          remote_id?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          size?: number
+          status?: string
+          stored_at?: string | null
+          taken_on?: string
+          team_id?: number
+          upload?: string
+          uploader?: string
+          uploader_name?: string
+          week?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "media_files_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "media_categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "media_files_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "media_files_reviewed_by_fkey"
+            columns: ["reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "media_files_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "media_files_uploader_fkey"
+            columns: ["uploader"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       notes: {
         Row: {
           adjustments: Json
@@ -767,6 +1003,7 @@ export type Database = {
       calendar_summary: { Args: never; Returns: Json }
       cleanup_batch: { Args: never; Returns: string[] }
       dashboard: { Args: { week_start: string }; Returns: Json }
+      delete_learning: { Args: { item: string }; Returns: string }
       finish_cleanup: { Args: { total: number }; Returns: undefined }
       is_disabled: { Args: never; Returns: boolean }
       manage_notices: {
@@ -788,6 +1025,11 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      mark_read: { Args: { done: boolean; resource: string }; Returns: boolean }
+      media_job: {
+        Args: { actor_id: string; args?: Json; op: string }
+        Returns: Json
       }
       mutate: {
         Args: { actor_id: string; op: string; payload: Json }
@@ -828,6 +1070,16 @@ export type Database = {
         }
         Returns: number
       }
+      save_package: {
+        Args: {
+          heading: string
+          package: string
+          shown: boolean
+          summary: string
+          week_no: number
+        }
+        Returns: string
+      }
       save_reminder: {
         Args: {
           category: string
@@ -835,6 +1087,21 @@ export type Database = {
           lead_minutes: number
           reminder: string
           target: string
+        }
+        Returns: string
+      }
+      save_resource: {
+        Args: {
+          file_path: string
+          heading: string
+          link: string
+          original: string
+          package: string
+          resource: string
+          resource_kind: string
+          shown: boolean
+          summary: string
+          week_no: number
         }
         Returns: string
       }
