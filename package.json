@@ -59,13 +59,13 @@
     "format:check": "prettier --check .",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run tests/course.test.ts tests/ui.test.tsx",
+    "test": "vitest run tests/calendar.test.ts tests/course.test.ts tests/ui.test.tsx",
     "test:integration": "vitest run tests/api.test.ts",
     "test:db": "supabase test db",
     "test:auth": "pnpm test:db && pnpm test:integration",
     "test:e2e": "playwright test",
     "test:load": "node scripts/load.mjs",
     "admin:bootstrap": "node --env-file=.env.local scripts/bootstrap.mjs",
-    "jobs:serve": "supabase functions serve maintenance"
+    "jobs:serve": "supabase functions serve"
   }
 }
