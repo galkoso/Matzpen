@@ -68,6 +68,7 @@
     "test:e2e": "playwright test",
     "test:load": "node scripts/load.mjs",
     "admin:bootstrap": "node --env-file=.env.local scripts/bootstrap.mjs",
-    "jobs:serve": "supabase functions serve"
+    "jobs:serve": "supabase functions serve",
+    "google:local": "node scripts/google-local.mjs"
   }
 }
