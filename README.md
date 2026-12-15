@@ -44,6 +44,10 @@ After pulling the Phase 4 changes, run `pnpm db:stop && pnpm setup:local` so the
 
 See the [Phase 4 verification report](docs/phase-4.md).
 
+## Next steps
+
+All four phases run locally only. Before real use, follow the [go-live checklist](docs/next-steps.md): verify Google Drive, Calendar and sign-in with a test account, prepare hosted environments, test on real phones, and run load and cost checks.
+
 ## Commands
 
 | Command                                            | Purpose                                                                                            |
