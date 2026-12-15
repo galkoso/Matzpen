@@ -240,3 +240,48 @@ it("enforces explicit visibility, targeting and revocation on the notice API", a
     await root.from("announcements").delete().eq("title", notice.title)
   }
 })
+it("uploads gallery media directly to storage, verifies it, and keeps it private until approved", async () => {
+  const print = () => crypto.randomUUID().replace(/-/g, "").repeat(2)
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...Array.from({ length: 60 }, (_, i) => i)])
+  const meta = { name: "בדיקה.jpg", mime: "image/jpeg", size: jpeg.length, fingerprint: print(), day: local(new Date()), category: null, candidate: true }
+  const file = (id: string, cookie: string, range?: string) => fetch(origin + "/api/media/file?id=" + id, { headers: { cookie, ...(range ? { range } : {}) } })
+  const ids: string[] = []
+  try {
+    const started = await (await post({ op: "begin", file: meta }, c, "media")).json()
+    ids.push(started.id)
+    expect((await fetch(started.upload.url, { method: "PUT", headers: started.upload.headers, body: jpeg })).ok).toBe(true)
+    expect((await post({ op: "stored", id: started.id }, c, "media")).ok).toBe(true)
+    expect((await file(started.id, m)).status).toBe(404)
+    const own = await file(started.id, c)
+    expect(own.status).toBe(200)
+    expect(new Uint8Array(await own.arrayBuffer())).toEqual(jpeg)
+    const part = await file(started.id, c, "bytes=2-5")
+    expect(part.status).toBe(206)
+    expect(part.headers.get("content-range")).toBe("bytes 2-5/" + jpeg.length)
+    expect((await post({ op: "begin", file: meta }, c, "media")).status).toBe(409)
+    expect((await post({ op: "moderate", id: started.id, status: "approved" }, c, "media")).status).toBe(403)
+    const review = await (await fetch(origin + "/api/media?mode=review", { headers: { cookie: a } })).json()
+    expect(review.items.some((x: { id: string }) => x.id === started.id)).toBe(true)
+    expect(review.quota.limit).toBeGreaterThan(0)
+    expect((await fetch(origin + "/api/media?mode=review", { headers: { cookie: c } })).status).toBe(403)
+    expect((await post({ op: "moderate", id: started.id, status: "approved" }, a, "media")).ok).toBe(true)
+    expect((await file(started.id, m)).status).toBe(200)
+    const gallery = await (await fetch(origin + "/api/media", { headers: { cookie: m } })).json()
+    expect(gallery.items.some((x: { id: string; candidate: boolean }) => x.id === started.id && x.candidate)).toBe(true)
+    expect((await post({ op: "moderate", id: started.id, status: "removed" }, a, "media")).ok).toBe(true)
+    expect((await file(started.id, c)).status).toBe(404)
+    expect((await root.storage.from("media").list("uploads", { search: started.id })).data).toHaveLength(0)
+
+    const fake = { ...meta, mime: "image/png", name: "fake.png", fingerprint: print() }
+    const spoof = await (await post({ op: "begin", file: fake }, c, "media")).json()
+    ids.push(spoof.id)
+    await fetch(spoof.upload.url, { method: "PUT", headers: spoof.upload.headers, body: jpeg })
+    expect((await post({ op: "stored", id: spoof.id }, c, "media")).status).toBe(400)
+    expect((await root.from("media_files").select("upload").eq("id", spoof.id).single()).data?.upload).toBe("failed")
+    expect((await post({ op: "begin", file: { ...meta, mime: "application/pdf" } }, c, "media")).status).toBe(400)
+    expect((await post({ op: "begin", file: { ...meta, size: 26214401, fingerprint: print() } }, c, "media")).status).toBe(400)
+  } finally {
+    await root.from("media_files").delete().in("id", ids)
+    await root.storage.from("media").remove(ids.map((id) => "uploads/" + id))
+  }
+})
