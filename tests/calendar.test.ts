@@ -54,3 +54,30 @@ it("merges a shared invitation across sources but preserves separate occurrences
   expect(events).toHaveLength(4)
   expect(events[0].both).toBe(true)
 })
+it("exchanges an authorization code server-side and lists every readable calendar page", async () => {
+  const mock = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ access_token: "sample", refresh_token: "renew", expires_in: 3600 }))
+    .mockResolvedValueOnce(Response.json({ items: [{ id: "1", summary: "first" }], nextPageToken: "second" }))
+    .mockResolvedValueOnce(
+      Response.json({
+        items: [
+          { id: "2", summary: "second" },
+          { id: "3", deleted: true },
+        ],
+      }),
+    )
+  const google = new Google({ client: "client", secret: "secret" }, mock)
+  const token = await google.exchange("code", "verifier", "https://example.test/callback")
+  expect(mock.mock.calls[0][1].body.get("code_verifier")).toBe("verifier")
+  expect(await google.list(token.access)).toEqual([
+    { id: "1", label: "first" },
+    { id: "2", label: "second" },
+  ])
+  expect(mock.mock.calls[2][0]).toContain("pageToken=second")
+  expect(mock.mock.calls[1][1].headers.Authorization).toBe("Bearer sample")
+})
+it("requires reconnection after a revoked refresh grant", async () => {
+  const google = new Google({ client: "client", secret: "secret" }, async () => Response.json({ error: "invalid_grant" }, { status: 400 }))
+  await expect(google.refresh({ access: "old", refresh: "invalid", expires: 0 })).rejects.toThrow("reauth")
+})
