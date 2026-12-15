@@ -1,6 +1,6 @@
 # מצפן · Matzpen
 
-A Hebrew, mobile-first course management PWA. Phase 1 runs locally with fictional accounts, a real local Supabase database and demonstration events. The UI uses right-to-left Hebrew and Israel time.
+A Hebrew, mobile-first course management PWA. Phases 1 and 2 run locally with fictional accounts, a real local Supabase database and demonstration events. The UI uses right-to-left Hebrew and Israel time.
 
 ## Run locally
 
@@ -25,6 +25,12 @@ For later sessions run `pnpm db:start` and `pnpm dev`. Run `pnpm jobs:serve` in 
 | הרשמה חדשה                   | demo301@example.test | Enter two names and the one-time code MATZPEN-DEMO                  |
 
 Use עוד → התנתקות to switch identities. The registration identity becomes a returning user after redemption. The local login buttons are disabled in production builds. The schedule is generated relative to the initial seed date, from ten days before through twenty days after it.
+
+## Calendar management
+
+After pulling the Phase 2 changes, run `pnpm setup:local` to apply pending migrations. Keep `pnpm dev` and `pnpm jobs:serve` running in separate terminals. Sign in as ממ״ש, choose עוד → ממ״ש → יומנים and use חיבור יומן הדגמה. Select a calendar and confirm with אישור וסנכרון. Open בית to see events. Sign in as סמ״פ to add a company calendar, or מנהל מערכת to inspect all 26 slots. The dashboard offers the original sample schedule separately when neither source is connected.
+
+See the [Phase 2 verification report](docs/phase-2.md) for screenshots, architecture, synchronization behavior and Google integration limits.
 
 ## Commands
 
