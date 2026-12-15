@@ -433,6 +433,44 @@ export type Database = {
           },
         ]
       }
+      notes: {
+        Row: {
+          adjustments: Json
+          body: string
+          kind: string
+          on_date: string
+          owner_id: string
+          revision: number
+          updated_at: string
+        }
+        Insert: {
+          adjustments?: Json
+          body: string
+          kind: string
+          on_date: string
+          owner_id: string
+          revision?: number
+          updated_at?: string
+        }
+        Update: {
+          adjustments?: Json
+          body?: string
+          kind?: string
+          on_date?: string
+          owner_id?: string
+          revision?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notes_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       positions: {
         Row: {
           id: number
@@ -614,6 +652,16 @@ export type Database = {
         Returns: Json
       }
       provision_admin: { Args: { subject_id: string }; Returns: undefined }
+      save_note: {
+        Args: {
+          changes: Json
+          content: string
+          day_key: string
+          expected: number
+          note_kind: string
+        }
+        Returns: number
+      }
       set_completion: {
         Args: { completed: boolean; item: string }
         Returns: boolean

@@ -1,0 +1,16 @@
+begin;
+select plan(8);
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
+select is(save_note('day','2026-12-15',0,'private','[]'),1,'create own draft');
+select is(save_note('day','2026-12-15',1,'new','[]'),2,'save next version');
+select is(save_note('day','2026-12-15',1,'old','[]'),0,'stale edit rejected');
+select is((select body from notes where on_date='2026-12-15' and kind='day'),'new','latest draft preserved');
+select is(save_note('week','2026-12-13',0,'summary','[]'),1,'create a summary');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',true);
+select is((select count(*) from notes where owner_id='00000000-0000-4000-8000-000000000001'),0::bigint,'team manager has no access');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000004',true);
+select is((select count(*) from notes where owner_id='00000000-0000-4000-8000-000000000001'),0::bigint,'administrator has no access');
+select throws_ok('update notes set body=''edited''','42501',null,'no direct updates');
+select * from finish();
+rollback;
