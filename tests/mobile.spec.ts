@@ -503,3 +503,13 @@ test("cadet turns on reminder notifications for this device and sign-out removes
     await root.from("push_subscriptions").delete().eq("user_id", owner)
   }
 })
+test("public privacy and terms pages are linked from sign-in and include Google's Limited Use statement", async ({ page: p }) => {
+  await p.goto("/")
+  await p.getByRole("link", { name: "מדיניות פרטיות" }).click()
+  await expect(p.getByRole("heading", { name: "מדיניות פרטיות", level: 1 })).toBeVisible()
+  await expect(p.getByText(/adheres to the Google API Services User Data Policy, including the Limited Use requirements/)).toBeVisible()
+  await screenshot(p, "privacy")
+  await p.getByRole("link", { name: /תנאי שימוש/ }).click()
+  await expect(p.getByRole("heading", { name: "תנאי שימוש", level: 1 })).toBeVisible()
+  expect((await new AxeBuilder({ page: p }).analyze()).violations.filter((v) => ["serious", "critical"].includes(v.impact ?? ""))).toEqual([])
+})

@@ -1,0 +1,15 @@
+begin;
+select plan(5);
+set local role service_role;
+select is(provision_jobs('https://matzpen-test.vercel.app',repeat('a',64),'https://abc.supabase.co',repeat('t',40)),array['app_url','cron_secret','maintenance_url','maintenance_token'],'stores all job secrets');
+reset role;
+select is((select decrypted_secret from vault.decrypted_secrets where name='app_url'),'https://matzpen-test.vercel.app','updates an existing secret');
+set local role service_role;
+select throws_ok($$select provision_jobs('http://evil.example',repeat('a',64),'https://abc.supabase.co',repeat('t',40))$$,'22023',null,'rejects non-HTTPS app URLs');
+select throws_ok($$select provision_jobs('https://ok.example','short','https://abc.supabase.co',repeat('t',40))$$,'22023',null,'rejects weak secrets');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000004',true);
+select throws_ok($$select provision_jobs('https://x.example',repeat('a',64),'https://abc.supabase.co',repeat('t',40))$$,'42501',null,'administrators cannot change job secrets');
+select * from finish();
+rollback;

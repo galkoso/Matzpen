@@ -1119,6 +1119,15 @@ export type Database = {
       }
       my_audiences: { Args: never; Returns: string[] }
       provision_admin: { Args: { subject_id: string }; Returns: undefined }
+      provision_jobs: {
+        Args: {
+          app_url: string
+          cron_secret: string
+          functions_url: string
+          service_token: string
+        }
+        Returns: string[]
+      }
       publish_notice: {
         Args: {
           content: string
