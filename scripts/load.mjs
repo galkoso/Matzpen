@@ -25,17 +25,46 @@ const { createClient } = await import("@supabase/supabase-js")
 const db = createClient(env.API_URL, env.SERVICE_ROLE_KEY)
 const writes = process.argv.includes("--writes")
 const id = crypto.randomUUID()
+const content = process.argv.includes("--content")
+const fixtures = Array.from({ length: 48 }, () => crypto.randomUUID())
+if (content) {
+  // 48 approved gallery items with real thumbnail objects, removed afterwards.
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...new Array(2000).fill(7)])
+  const rows = fixtures.map((fid, i) => ({
+    id: fid,
+    uploader: "00000000-0000-4000-8000-000000000004",
+    uploader_name: "בדיקת עומס",
+    team_id: 1,
+    company_id: 1,
+    week: 1,
+    taken_on: week,
+    name: "load-" + i + ".jpg",
+    mime: "image/jpeg",
+    size: jpeg.length,
+    fingerprint: fid.replace(/-/g, "").repeat(2),
+    provider: "mock",
+    remote_id: "uploads/load-" + fid,
+    upload: "stored",
+    status: "approved",
+    thumb: true,
+  }))
+  for (const fid of fixtures) await db.storage.from("thumbs").upload("t/" + fid + ".jpg", jpeg, { contentType: "image/jpeg", upsert: true })
+  const { error } = await db.from("media_files").insert(rows)
+  if (error) throw error
+}
 if (writes) {
   const { error } = await db.from("work_items").insert({ id, kind: "task", title: "בדיקת עומס זמנית", description: "בדיקה", instructions: "בדיקה" })
   if (error) throw error
 }
 try {
   const source = readFileSync("tests/load.js", "utf8")
-  for (const n of [10, 50, 100, 300]) {
+  for (const n of process.argv.includes("--quick") ? [10] : [10, 50, 100, 300]) {
     console.log("Concurrent clients", n)
     execFileSync("docker", ["run", "--rm", "-i", "grafana/k6:1.3.0", "run", "-q", "--vus", String(n), "--iterations", String(n * 2), "-"], {
       input:
-        "const writeId=" +
+        "const content=" +
+        content +
+        ";const writeId=" +
         JSON.stringify(writes ? id : null) +
         ";const tokens=" +
         JSON.stringify(tokens.slice(0, n)) +
@@ -47,6 +76,17 @@ try {
     })
   }
 } finally {
+  if (content) {
+    // The pool can still be saturated right after a heavy stage. Retry, and say so if fixtures remain.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const left = await db.from("media_files").delete().in("id", fixtures)
+      const { count } = await db.from("media_files").select("id", { count: "exact", head: true }).in("id", fixtures)
+      if (!left.error && count === 0) break
+      if (attempt === 4) console.error("Fixture cleanup incomplete. Remove media_files rows named load-*.jpg manually.")
+      await new Promise((r) => setTimeout(r, 2000))
+    }
+    await db.storage.from("thumbs").remove(fixtures.map((fid) => "t/" + fid + ".jpg"))
+  }
   if (writes) {
     await db.from("completions").delete().eq("item_id", id)
     await db.from("work_items").delete().eq("id", id)
