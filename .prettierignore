@@ -1,0 +1,6 @@
+pnpm-lock.yaml
+supabase/
+src/types/
+.next/
+next-env.d.ts
+test-results/
