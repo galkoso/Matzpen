@@ -79,3 +79,53 @@ it("recognizes media by content, not by name", () => {
   expect(signature("video/webm", b(0x1a, 0x45, 0xdf, 0xa3))).toBe(true)
   expect(signature("video/mp4", b(0x25, 0x50, 0x44, 0x46))).toBe(false)
 })
+import { upload, status, received, UploadError, type Transport } from "../src/modules/media/resumable"
+/** A Google-style resumable endpoint that can drop requests or keep only part of a chunk. */
+function server(size: number, opts: { failAt?: number[]; keep?: number } = {}) {
+  let held = 0,
+    calls = 0
+  const log: string[] = []
+  const send: Transport = async (_url, headers, body, progress) => {
+    calls++
+    const range = headers["Content-Range"]
+    log.push(range)
+    if (opts.failAt?.includes(calls)) throw new UploadError("network")
+    if (range.startsWith("bytes */")) return held === size ? { status: 200, range: null } : { status: 308, range: held ? "bytes=0-" + (held - 1) : null }
+    const [, a, b] = range.match(/^bytes (\d+)-(\d+)\//)!.map(Number)
+    if (a !== held) return { status: 308, range: held ? "bytes=0-" + (held - 1) : null }
+    progress(body!.size)
+    held = Math.min(b + 1, a + (opts.keep ?? Infinity))
+    return held === size ? { status: 201, range: null } : { status: 308, range: "bytes=0-" + (held - 1) }
+  }
+  return { send, log, held: () => held }
+}
+const blob = (n: number) => new Blob([new Uint8Array(n)])
+it("uploads in chunks and reports monotonic progress", async () => {
+  const s = server(1000),
+    seen: number[] = []
+  await upload("u", blob(1000), s.send, (p) => seen.push(p), 0, 256)
+  expect(s.log).toEqual(["bytes 0-255/1000", "bytes 256-511/1000", "bytes 512-767/1000", "bytes 768-999/1000"])
+  expect(seen.at(-1)).toBe(1)
+  expect(seen).toEqual([...seen].sort((a, b) => a - b))
+})
+it("resumes an interrupted upload from the bytes the server confirmed", async () => {
+  const s = server(1000, { failAt: [3] })
+  await expect(upload("u", blob(1000), s.send, () => undefined, 0, 256)).rejects.toEqual(new UploadError("network"))
+  expect(s.held()).toBe(512)
+  const from = await status("u", 1000, s.send)
+  expect(from).toBe(512)
+  await upload("u", blob(1000), s.send, () => undefined, from, 256)
+  expect(s.log.slice(-3)).toEqual(["bytes */1000", "bytes 512-767/1000", "bytes 768-999/1000"])
+})
+it("continues from a partial acknowledgement and recognizes a finished upload", async () => {
+  const s = server(600, { keep: 100 })
+  await upload("u", blob(600), s.send, () => undefined, 0, 256)
+  expect(s.log.slice(0, 3)).toEqual(["bytes 0-255/600", "bytes 100-355/600", "bytes 200-455/600"])
+  expect(await status("u", 600, s.send)).toBe(600)
+  expect(received({ status: 308, range: null })).toBe(0)
+})
+it("treats a missing session as expired so the client starts over", async () => {
+  const gone: Transport = async () => ({ status: 404, range: null })
+  await expect(status("u", 10, gone)).rejects.toEqual(new UploadError("expired"))
+  await expect(upload("u", blob(10), gone, () => undefined)).rejects.toEqual(new UploadError("expired"))
+})

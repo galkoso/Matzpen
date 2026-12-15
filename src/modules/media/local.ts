@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { StoreError, type MediaStore } from "./store"
+import { open } from "./session"
 /** Local demonstration store backed by a private Supabase Storage bucket. It never contacts Google. */
 export class LocalStore implements MediaStore {
   constructor(
@@ -10,11 +11,21 @@ export class LocalStore implements MediaStore {
   private get bucket() {
     return this.db.storage.from("media")
   }
-  private path = (id: string) => "uploads/" + id
-  async begin(file: { id: string; mime: string }) {
-    const { data, error } = await this.bucket.createSignedUploadUrl(this.path(file.id), { upsert: true })
-    if (error) throw new StoreError("temporary")
-    return { url: data.signedUrl, method: "PUT" as const, headers: { "Content-Type": file.mime, "x-upsert": "true" } }
+  static path = (id: string) => "uploads/" + id
+  private path = LocalStore.path
+  /** Opens a local resumable session that the browser can continue after an interruption. */
+  async begin(file: { id: string; mime: string; size: number }) {
+    return { url: await open(file.id, file.mime, file.size), method: "PUT" as const, headers: {} }
+  }
+  /** Moves a completed session into the private bucket without buffering the whole file. */
+  static async publish(path: string, mime: string, body: ReadableStream) {
+    const res = await fetch(process.env.SUPABASE_URL + "/storage/v1/object/media/" + path, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + process.env.SUPABASE_SERVICE_KEY, "Content-Type": mime, "x-upsert": "true" },
+      body,
+      duplex: "half",
+    } as RequestInit)
+    if (!res.ok) throw new StoreError("temporary")
   }
   async confirm(id: string) {
     const { data, error } = await this.bucket.list("uploads", { search: id, limit: 2 })
