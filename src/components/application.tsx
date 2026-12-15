@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Users,
   Building2,
+  Megaphone,
 } from "lucide-react"
 import dynamic from "next/dynamic"
 import { Button } from "./ui/button"
@@ -29,6 +30,7 @@ import { Coursework } from "./coursework"
 import { ReminderBar } from "./reminders"
 const Reminders = dynamic(() => import("./reminders"))
 const Week = dynamic(() => import("./week"))
+const Announcements = dynamic(() => import("./announcements"))
 const Management = dynamic(() => import("./management"))
 const nav = [
   ["home", "בית", House],
@@ -266,6 +268,8 @@ function Shell({ google }: { google: boolean }) {
           <Reminders d={d} now={now} />
         ) : view === "home" ? (
           <Dashboard {...{ d, now, date, setDay, go }} />
+        ) : view === "notices" ? (
+          <Announcements d={d} />
         ) : view === "week" ? (
           <Week dirtyRef={dirtyRef} uid={d.uid} key={d.uid} />
         ) : view === "more" ? (
@@ -279,6 +283,11 @@ function Shell({ google }: { google: boolean }) {
             <button className="card row" onClick={() => go("week")}>
               <NotebookPen />
               השבוע שלי
+              <ChevronLeft className="ms-auto" />
+            </button>
+            <button className="card row" onClick={() => go("notices")}>
+              <Megaphone />
+              לוח מודעות
               <ChevronLeft className="ms-auto" />
             </button>
             <button className="card row" onClick={() => go("reminders")}>

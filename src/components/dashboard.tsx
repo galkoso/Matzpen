@@ -1,4 +1,5 @@
 import { Freshness } from "./calendars"
+import { ImportantNotices } from "./announcements"
 import { useState } from "react"
 import { MapPin, ChevronLeft, ChevronRight, Check, CalendarDays, ArrowLeft, Clock3 } from "lucide-react"
 import { course, local, sunday, shift, utc } from "@/lib/time"
@@ -130,6 +131,7 @@ export function Dashboard({ d, now, date, setDay, go }: { d: Data; now: Date; da
               </>
             )}
           </section>
+          <ImportantNotices go={go} />
           <section className="card stack">
             <h2>מועדי הגשה קרובים</h2>
             {!pending.length && <p>אין מועדי הגשה קרובים</p>}

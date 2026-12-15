@@ -24,3 +24,9 @@ insert into events(team_id,company_id,title,location,starts,ends)
 select u.t,u.c,e.title,e.place,current_date+d+e.s,current_date+d+e.f
 from generate_series(-10,20)d cross join (select id t,null::int c from teams union all select null,id from companies)u
 join (values (true,'פתיחת יום','רחבת המפגש',time '07:30',time '08:00'),(false,'סדנת עבודת צוות','חדר צוות',time '08:15',time '10:00'),(true,'הרצאת אורח','אולם מרכזי',time '10:15',time '11:45'),(false,'הפסקת צהריים','חדר אוכל',time '12:00',time '13:00'),(false,'למידה בקבוצות','מרחב למידה',time '13:15',time '15:30'),(true,'מפגש פלוגתי','אולם מרכזי',time '15:15',time '16:30'),(false,'סיכום יום','חדר צוות',time '17:00',time '17:30')) e(company,title,place,s,f) on e.company=(u.c is not null);
+insert into publishers values('00000000-0000-4000-8000-000000000004','battalion:1'),('00000000-0000-4000-8000-000000000004','team:1');
+insert into announcements(audience,author,author_name,title,body,important,visible,published_at)
+select a,u::uuid,p.first_name||' '||p.last_name,t,b,i,true,now()-h*interval '1 hour' from (values
+ ('battalion:1','00000000-0000-4000-8000-000000000004','ברוכים הבאים למצפן','כאן יפורסמו הודעות הגדוד, הפלוגה והצוות. הודעות חשובות יופיעו גם בדף הבית.',true,30),
+ ('team:1','00000000-0000-4000-8000-000000000004','שינוי חדר למפגש הצוות','מפגש הצוות מחר יתקיים בחדר 4 במקום בחדר הצוות.',false,3)
+) v(a,u,t,b,i,h) join profiles p on p.id=v.u::uuid;

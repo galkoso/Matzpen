@@ -1,4 +1,5 @@
 import { Calendars } from "./calendars"
+import { PublishingGrants } from "./announcements"
 import { useState } from "react"
 import { Button } from "./ui/button"
 import { Props, request, scopes, roles } from "@/lib/client"
@@ -235,7 +236,7 @@ export default function Management({ d, send, view }: Props & { view: string }) 
     <section className="narrow stack">
       <h1>{admin ? "ניהול מערכת" : "ניהול " + d.team.name}</h1>
       <div className="tabs wrapline">
-        {["חברים", "הזמנות", "מועדי הגשה", ...(admin ? ["מסגרות וקורס", "תוכן"] : []), "יומנים"].map((v, i) => (
+        {["חברים", "הזמנות", "מועדי הגשה", ...(admin ? ["מסגרות וקורס", "תוכן"] : []), "יומנים", ...(admin ? ["הרשאות פרסום"] : [])].map((v, i) => (
           <button
             className={i === tab ? "active" : ""}
             key={v}
@@ -343,6 +344,7 @@ export default function Management({ d, send, view }: Props & { view: string }) 
       {tab === 3 && admin && <Organization d={d} send={send} />}
       {tab === (admin ? 5 : 3) && <Calendars view={view} />}
       {tab === 4 && admin && <Content d={d} send={send} />}
+      {tab === 6 && admin && <PublishingGrants d={d} />}
     </section>
   )
 }
