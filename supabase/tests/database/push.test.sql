@@ -1,0 +1,22 @@
+begin;
+select plan(8);
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
+select ok(save_subscription('https://fcm.googleapis.com/fcm/send/a',repeat('A',87),repeat('B',22)),'save own device');
+select throws_ok($$insert into push_subscriptions(user_id,endpoint,p256dh,auth) values(auth.uid(),'https://x',repeat('A',87),repeat('B',22))$$,'42501',null,'no direct writes');
+select throws_ok($$select claim_reminders()$$,'42501',null,'clients cannot claim deliveries');
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',true);
+select is((select count(*) from push_subscriptions),0::bigint,'devices are private');
+select is(delete_subscription('https://fcm.googleapis.com/fcm/send/a'),null,'cannot remove another user''s device');
+reset role;
+insert into reminders(owner_id,kind,item_id,fixed_at)
+select '00000000-0000-4000-8000-000000000001','task',item_id,now()-interval '1 minute' from deadlines d join work_items w on w.id=d.item_id where d.team_id=1 and w.kind='task' limit 1;
+set local role service_role;
+select is(jsonb_array_length(claim_reminders()),1,'due reminder claimed with its devices');
+select is(jsonb_array_length(claim_reminders()),0,'claimed only once');
+reset role;
+update reminders set fixed_at=now()-interval '1 hour' where owner_id='00000000-0000-4000-8000-000000000001';
+set local role service_role;
+select is(jsonb_array_length(claim_reminders()),0,'stale reminders are not sent late');
+select * from finish();
+rollback;

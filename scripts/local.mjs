@@ -3,6 +3,7 @@ import { existsSync, writeFileSync, readFileSync, appendFileSync } from "node:fs
 import { randomBytes } from "node:crypto"
 import { createClient } from "@supabase/supabase-js"
 import { seal } from "./crypto.mjs"
+import webpush from "web-push"
 const env = Object.fromEntries(
   execFileSync("pnpm", ["exec", "supabase", "status", "-o", "env"], { encoding: "utf8" })
     .split("\n")
@@ -27,6 +28,11 @@ if (!existsSync(".env.local"))
   )
 // Added after first setup: shared secret for scheduled jobs that call the Next.js API.
 if (!readFileSync(".env.local", "utf8").includes("CRON_SECRET=")) appendFileSync(".env.local", "\nCRON_SECRET=" + randomBytes(32).toString("hex"))
+// Web Push keys for reminder notifications. Generated locally and never committed.
+if (!readFileSync(".env.local", "utf8").includes("VAPID_PRIVATE_KEY=")) {
+  const { publicKey, privateKey } = webpush.generateVAPIDKeys()
+  appendFileSync(".env.local", "\nVAPID_PUBLIC_KEY=" + publicKey + "\nVAPID_PRIVATE_KEY=" + privateKey + "\nVAPID_SUBJECT=mailto:matzpen@example.test")
+}
 process.loadEnvFile(".env.local")
 if (process.env.SUPABASE_URL !== env.API_URL || process.env.SUPABASE_SERVICE_KEY !== env.SERVICE_ROLE_KEY) throw Error("Check local env")
 const db = createClient(env.API_URL, env.SERVICE_ROLE_KEY)

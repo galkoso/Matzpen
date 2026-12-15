@@ -138,3 +138,16 @@ it("deletes only Drive files that no live record or folder uses", async () => {
   expect(q.get("q")).toBe("mimeType!='application/vnd.google-apps.folder' and trashed=false and createdTime<'2026-12-13T00:00:00.000Z'")
   expect(q.get("pageToken")).toBe("p")
 })
+import { allowed } from "../src/modules/push"
+it("sends push only to known browser push services", () => {
+  expect(allowed("https://fcm.googleapis.com/fcm/send/abc", false)).toBe(true)
+  expect(allowed("https://web.push.apple.com/QH", false)).toBe(true)
+  expect(allowed("https://updates.push.services.mozilla.com/wpush/v2/x", false)).toBe(true)
+  expect(allowed("https://db5p.notify.windows.com/w/?token=x", false)).toBe(true)
+  expect(allowed("http://fcm.googleapis.com/x", false)).toBe(false)
+  expect(allowed("https://fcm.googleapis.com:8443/x", false)).toBe(false)
+  expect(allowed("https://evilpush.apple.com.example/x", false)).toBe(false)
+  expect(allowed("http://127.0.0.1:9/x", false)).toBe(false)
+  expect(allowed("http://127.0.0.1:9/x", true)).toBe(true)
+  expect(allowed("http://169.254.169.254/latest", true)).toBe(false)
+})

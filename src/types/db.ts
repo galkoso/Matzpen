@@ -827,6 +827,67 @@ export type Database = {
           },
         ]
       }
+      push_subscriptions: {
+        Row: {
+          auth: string
+          created_at: string
+          endpoint: string
+          id: string
+          p256dh: string
+          user_id: string
+        }
+        Insert: {
+          auth: string
+          created_at?: string
+          endpoint: string
+          id?: string
+          p256dh: string
+          user_id: string
+        }
+        Update: {
+          auth?: string
+          created_at?: string
+          endpoint?: string
+          id?: string
+          p256dh?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "push_subscriptions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      reminder_deliveries: {
+        Row: {
+          fire_at: string
+          reminder_id: string
+          sent_at: string
+        }
+        Insert: {
+          fire_at: string
+          reminder_id: string
+          sent_at?: string
+        }
+        Update: {
+          fire_at?: string
+          reminder_id?: string
+          sent_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reminder_deliveries_reminder_id_fkey"
+            columns: ["reminder_id"]
+            isOneToOne: false
+            referencedRelation: "reminders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       reminders: {
         Row: {
           event_id: string | null
@@ -1007,10 +1068,13 @@ export type Database = {
       }
       calendar_list: { Args: never; Returns: Json }
       calendar_summary: { Args: never; Returns: Json }
+      claim_reminders: { Args: never; Returns: Json }
       cleanup_batch: { Args: never; Returns: string[] }
       dashboard: { Args: { week_start: string }; Returns: Json }
       delete_learning: { Args: { item: string }; Returns: string }
+      delete_subscription: { Args: { target: string }; Returns: boolean }
       drive_maintenance: { Args: { args?: Json; op: string }; Returns: Json }
+      drop_subscription: { Args: { target: string }; Returns: undefined }
       finish_cleanup: { Args: { total: number }; Returns: undefined }
       is_disabled: { Args: never; Returns: boolean }
       manage_notices: {
@@ -1120,6 +1184,10 @@ export type Database = {
           week_no: number
         }
         Returns: string
+      }
+      save_subscription: {
+        Args: { key: string; secret: string; target: string }
+        Returns: boolean
       }
       set_completion: {
         Args: { completed: boolean; item: string }

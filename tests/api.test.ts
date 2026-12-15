@@ -363,3 +363,59 @@ it("protects scheduled job routes with the cron secret", async () => {
   expect((await fetch(origin + "/api/jobs/drive-cleanup", { headers: { cookie: a } })).status).toBe(405)
   expect(await (await call("Bearer " + process.env.CRON_SECRET)).json()).toEqual({ skipped: "mock" })
 })
+it("delivers due reminders once by Web Push, drops revoked devices and refuses unknown push services", async () => {
+  const { createServer } = await import("node:http")
+  const { createECDH, randomBytes } = await import("node:crypto")
+  const hits: { path: string; headers: Record<string, unknown>; size: number }[] = []
+  let reply = 201
+  const service = createServer((req, res) => {
+    let size = 0
+    req.on("data", (c: Buffer) => (size += c.length))
+    req.on("end", () => {
+      hits.push({ path: req.url!, headers: req.headers, size })
+      res.writeHead(reply).end()
+    })
+  })
+  await new Promise<void>((r) => service.listen(0, "127.0.0.1", r))
+  const port = (service.address() as { port: number }).port
+  const ecdh = createECDH("prime256v1")
+  ecdh.generateKeys()
+  const device = (id: string) => ({
+    endpoint: `http://127.0.0.1:${port}/push/${id}`,
+    keys: { p256dh: ecdh.getPublicKey().toString("base64url"), auth: randomBytes(16).toString("base64url") },
+  })
+  const cadet = (await data(c)).uid
+  const job = async () =>
+    (await fetch(origin + "/api/jobs/reminders", { method: "POST", headers: { authorization: "Bearer " + process.env.CRON_SECRET } })).json()
+  const task = (await root.from("deadlines").select("item_id,work_items!inner(kind)").eq("team_id", 1).eq("work_items.kind", "task").limit(1).single()).data!
+  const ids: string[] = []
+  try {
+    expect((await fetch(origin + "/api/push", { headers: { cookie: c } }).then((r) => r.json())).key).toMatch(/^[A-Za-z0-9_-]{80,}$/)
+    expect((await post({ op: "subscribe", subscription: { ...device("x"), endpoint: "https://evil.example/push" } }, c, "push")).status).toBe(400)
+    expect((await post({ op: "subscribe", subscription: device("one") }, c, "push")).ok).toBe(true)
+    const add = async () => {
+      const r = (
+        await root
+          .from("reminders")
+          .insert({ owner_id: cadet, kind: "task", item_id: task.item_id, fixed_at: new Date(Date.now() - 60000).toISOString() })
+          .select("id")
+          .single()
+      ).data!
+      ids.push(r.id)
+    }
+    await add()
+    expect(await job()).toMatchObject({ reminders: 1, sent: 1, dropped: 0 })
+    expect(hits[0]).toMatchObject({ path: "/push/one", headers: { "content-encoding": "aes128gcm", ttl: "600", urgency: "high" } })
+    expect(String(hits[0].headers.authorization)).toMatch(/^vapid t=.+, k=.+$/)
+    expect(hits[0].size).toBeGreaterThan(100)
+    expect(await job()).toMatchObject({ reminders: 0, sent: 0 })
+    reply = 410
+    await add()
+    expect(await job()).toMatchObject({ reminders: 1, sent: 0, dropped: 1 })
+    expect((await root.from("push_subscriptions").select("id").eq("user_id", cadet)).data).toHaveLength(0)
+  } finally {
+    service.close()
+    await root.from("reminders").delete().in("id", ids)
+    await root.from("push_subscriptions").delete().eq("user_id", cadet)
+  }
+})
