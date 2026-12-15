@@ -20,12 +20,12 @@ Use a dedicated test Google account and a separate Google Cloud project, never t
 **Google Calendar (Phase 2)**
 
 - [ ] Same test project: enable the Calendar API, add the read-only calendar scopes and the `<APP_URL>/api/calendar/callback` redirect. Set `CALENDAR_ENABLED=true`.
+- [ ] Calendar read scopes are sensitive. Until Google verifies the OAuth app, it is limited to 100 users, so submit the consent screen for verification before rollout. Sign-in and `drive.file` use non-sensitive scopes.
 - [ ] Connect one team calendar and one company calendar. Check recurring events, cancellations, all-day events and the five-minute scheduled sync.
 
 **Google sign-in**
 
 - [ ] Configure the Google provider in the hosted Supabase project with the `<APP_URL>/api/google/callback` redirect. Sign in, register with an invitation code, sign out.
-- [ ] If the app will serve more than 100 test users, submit the OAuth consent screen for verification. Unverified apps are limited.
 
 ## 2. Prepare hosted environments (no public launch yet)
 
