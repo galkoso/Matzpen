@@ -295,7 +295,7 @@ function Shell({ google }: { google: boolean }) {
               התזכורות שלי
               <ChevronLeft className="ms-auto" />
             </button>
-            {["profile", ...d.roles].map((v) => {
+            {["profile", ...d.roles.filter((r) => r !== "content")].map((v) => {
               const Icon = v === "admin" ? ShieldCheck : v === "deputy" ? Building2 : Users
               return (
                 <button className="card row" key={v} onClick={() => go(v)}>

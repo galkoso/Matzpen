@@ -285,3 +285,51 @@ it("uploads gallery media directly to storage, verifies it, and keeps it private
     await root.storage.from("media").remove(ids.map((id) => "uploads/" + id))
   }
 })
+it("lets granted content managers publish validated learning files and tracks reads per user", async () => {
+  const learning = async (cookie: string) => (await fetch(origin + "/api/learning", { headers: { cookie } })).json()
+  const manager = (await data(m)).uid
+  const ids: string[] = []
+  const upload = async (bytes: Uint8Array<ArrayBuffer>, ext = "pdf") => {
+    const slot = await (await post({ op: "upload", ext }, m, "learning")).json()
+    expect((await fetch(slot.url, { method: "PUT", headers: { "Content-Type": slot.type }, body: bytes })).ok).toBe(true)
+    return slot.path as string
+  }
+  const pdf = new TextEncoder().encode("%PDF-1.4\n%%EOF")
+  const base = { id: null, package: null, week: 2, description: "", kind: "pdf", url: null, path: null, name: "סיכום.pdf", published: true }
+  try {
+    expect((await post({ op: "upload", ext: "pdf" }, m, "learning")).status).toBe(403)
+    expect((await post({ op: "role", user: manager, role: "content", grant: true }, a)).ok).toBe(true)
+    expect((await learning(m)).editor).toBe(true)
+    const draft = await (await post({ op: "package", id: null, week: 2, title: "חבילת בדיקה", description: "", published: false }, m, "learning")).json()
+    ids.push(draft)
+    const fake = await upload(new TextEncoder().encode("not a pdf"))
+    expect((await post({ ...base, op: "resource", title: "מזויף", path: fake }, m, "learning")).status).toBe(400)
+    const inside = await (await post({ ...base, op: "resource", package: draft, title: "בתוך טיוטה", path: await upload(pdf) }, m, "learning")).json()
+    ids.push(inside)
+    const open = await (await post({ ...base, op: "resource", title: "פתוח", kind: "link", url: "https://example.test/x", name: null }, m, "learning")).json()
+    ids.push(open)
+    const cadet = await learning(c)
+    expect(cadet.editor).toBe(false)
+    expect(cadet.resources.some((r: { id: string }) => r.id === inside)).toBe(false)
+    expect(cadet.resources.find((r: { id: string }) => r.id === open)).toMatchObject({ title: "פתוח", url: "https://example.test/x" })
+    expect((await post({ op: "open", id: inside }, c, "learning")).status).toBe(404)
+    expect((await post({ op: "package", id: draft, week: 2, title: "חבילת בדיקה", description: "", published: true }, m, "learning")).ok).toBe(true)
+    const link = await (await post({ op: "open", id: inside }, c, "learning")).json()
+    expect(await (await fetch(link)).text()).toBe("%PDF-1.4\n%%EOF")
+    expect((await post({ op: "read", id: inside, done: true }, c, "learning")).ok).toBe(true)
+    expect((await learning(c)).reads).toContain(inside)
+    expect((await learning(m)).reads).not.toContain(inside)
+    expect((await post({ op: "read", id: inside, done: false }, c, "learning")).ok).toBe(true)
+    expect((await learning(c)).reads).not.toContain(inside)
+    expect((await post({ op: "delete", id: open }, c, "learning")).status).toBe(403)
+    const stored = (await root.from("learning_resources").select("path").eq("id", inside).single()).data!.path!
+    expect((await post({ op: "delete", id: inside }, m, "learning")).ok).toBe(true)
+    expect((await root.storage.from("learning").list("files", { search: stored.slice(6) })).data).toHaveLength(0)
+  } finally {
+    await post({ op: "role", user: manager, role: "content", grant: false }, a)
+    const left = (await root.from("learning_resources").select("path").in("id", ids)).data?.flatMap((r) => (r.path ? [r.path] : [])) ?? []
+    if (left.length) await root.storage.from("learning").remove(left)
+    await root.from("learning_resources").delete().in("id", ids)
+    await root.from("knowledge_packages").delete().in("id", ids)
+  }
+})
