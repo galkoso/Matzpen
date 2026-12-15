@@ -1077,6 +1077,7 @@ export type Database = {
       drop_subscription: { Args: { target: string }; Returns: undefined }
       finish_cleanup: { Args: { total: number }; Returns: undefined }
       is_disabled: { Args: never; Returns: boolean }
+      learning_snapshot: { Args: never; Returns: Json }
       manage_notices: {
         Args: never
         Returns: {
@@ -1111,6 +1112,7 @@ export type Database = {
         Args: { actor_id: string; args?: Json; op: string }
         Returns: Json
       }
+      media_page: { Args: { f?: Json; view: string }; Returns: Json }
       mutate: {
         Args: { actor_id: string; op: string; payload: Json }
         Returns: Json
@@ -1194,6 +1196,7 @@ export type Database = {
         Returns: boolean
       }
       upload_orphans: { Args: never; Returns: Json }
+      whoami: { Args: never; Returns: string }
     }
     Enums: {
       [_ in never]: never

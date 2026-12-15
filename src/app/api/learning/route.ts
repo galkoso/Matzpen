@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { handle, rows, privileged, identity, Failure, type DB } from "@/lib/server"
+import { handle, rows, privileged, member, Failure, type DB } from "@/lib/server"
 const text = (max: number) => z.string().trim().max(max)
 const incoming = z.string().regex(/^incoming\/[a-f0-9-]{36}\.(pdf|pptx|ppt|docx)$/)
 const action = z.discriminatedUnion("op", [
@@ -45,7 +45,7 @@ const types: Record<string, string> = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 }
 async function editor(db: DB) {
-  const uid = await identity(db)
+  const uid = await member(db)
   if (!uid) throw new Failure(401)
   const { data } = await db.from("user_roles").select("role").eq("user_id", uid).in("role", ["admin", "content"])
   return !!data?.length
@@ -73,15 +73,10 @@ async function accept(path: string) {
 }
 export function GET(req: Request) {
   return handle(req, async (db) => {
-    const uid = await identity(db)
-    if (!uid) throw new Failure(401)
-    const [packages, resources, reads, edit] = await Promise.all([
-      db.from("knowledge_packages").select().order("week").order("title"),
-      db.from("learning_resources").select("id,package_id,week,title,description,kind,url,file_name,size,published,updated_at").order("week").order("title"),
-      db.from("learning_resource_reads").select("resource_id"),
-      editor(db),
-    ])
-    return { packages: rows(packages), resources: rows(resources), reads: rows(reads).map((r) => r.resource_id), editor: edit }
+    const snapshot = await db.rpc("learning_snapshot")
+    if (snapshot.error) throw new Failure(["PGRST301", "42501"].includes(snapshot.error.code) ? 401 : 503, "השירות עמוס. נסו שוב")
+    if (!snapshot.data) throw new Failure(401)
+    return snapshot.data
   })
 }
 export function POST(req: Request) {

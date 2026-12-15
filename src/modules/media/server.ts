@@ -1,6 +1,6 @@
 import { randomBytes, createHash } from "node:crypto"
 import { z } from "zod"
-import { Failure, privileged, demo, identity, type DB } from "@/lib/server"
+import { Failure, privileged, demo, member, type DB } from "@/lib/server"
 import { Google, CalendarError, type Token } from "../../../supabase/functions/_shared/calendar"
 import type { Json } from "@/types/db"
 import { GoogleDrive } from "./drive"
@@ -24,7 +24,7 @@ export function job(actor_id: string): Job {
   }
 }
 export async function actor(db: DB) {
-  const id = await identity(db)
+  const id = await member(db)
   if (!id) throw new Failure(401)
   return id
 }
@@ -141,7 +141,7 @@ const HEIF = ["image/heic", "image/heif"]
 export async function derive(db: DB, id: string) {
   await actor(db)
   const row = (await db.from("media_files").select("mime,upload,uploader").eq("id", id).maybeSingle()).data
-  if (!row || row.upload !== "stored" || row.uploader !== (await identity(db))) throw new Failure(404, "הקובץ לא נמצא")
+  if (!row || row.upload !== "stored" || row.uploader !== (await member(db))) throw new Failure(404, "הקובץ לא נמצא")
   const [t, p] = derivatives(id)
   const slot = async (path: string) => {
     const { data, error } = await thumbs().createSignedUploadUrl(path, { upsert: true })

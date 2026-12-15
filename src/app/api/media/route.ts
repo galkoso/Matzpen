@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { handle, rows, Failure } from "@/lib/server"
+import { handle, Failure } from "@/lib/server"
 import { actor, begin, complete, job, moderate, overview, startDrive, active, derive, derived, links } from "@/modules/media/server"
 const id = z.object({ id: z.uuid() })
 const action = z.discriminatedUnion("op", [
@@ -24,32 +24,20 @@ const filters = z.object({
   before: z.iso.datetime({ offset: true }).optional(),
 })
 const PAGE = 48
-const columns = "id,name,mime,size,week,taken_on,team_id,company_id,category_id,candidate,status,upload,uploader_name,created_at,thumb,preview"
 export function GET(req: Request) {
   return handle(req, async (db) => {
-    const f = filters.parse(Object.fromEntries(new URL(req.url).searchParams))
-    const uid = await actor(db)
-    let q = db.from("media_files").select(columns).order("created_at", { ascending: false }).limit(PAGE)
-    if (f.mode === "gallery") q = q.eq("status", "approved").eq("upload", "stored")
-    if (f.mode === "mine") q = q.eq("uploader", uid)
-    if (f.mode === "review") {
-      // RLS already limits non-moderators. This makes the intent explicit and avoids an empty admin screen for others.
-      if (!(await db.from("user_roles").select("role").eq("user_id", uid).eq("role", "admin").maybeSingle()).data) throw new Failure(403)
-      q = q.eq("upload", "stored").eq("status", f.status ?? "pending")
-      if (f.company) q = q.eq("company_id", f.company)
-      if (f.team) q = q.eq("team_id", f.team)
-      if (f.candidate) q = q.eq("candidate", f.candidate === "true")
-    }
-    if (f.week) q = q.eq("week", f.week)
-    if (f.category) q = q.eq("category_id", f.category)
-    if (f.before) q = q.lt("created_at", f.before)
-    const [items, categories] = await Promise.all([q, db.from("media_categories").select().order("name")])
+    const { mode, ...f } = filters.parse(Object.fromEntries(new URL(req.url).searchParams))
+    // One database call per page keeps the connection pool free under load.
+    const page = await db.rpc("media_page", { view: mode, f })
+    if (page.error) throw new Failure(page.error.code === "42501" ? 403 : 503, page.error.code === "42501" ? "אין הרשאה לפעולה זו" : "השירות עמוס. נסו שוב")
+    if (!page.data) throw new Failure(401)
+    const { items, categories } = page.data as { items: { id: string; thumb: boolean; preview: boolean }[]; categories: unknown[] }
     return {
-      items: await links(rows(items)),
-      categories: rows(categories),
+      items: await links(items),
+      categories,
       enabled: !!active(),
-      more: rows(items).length === PAGE,
-      ...(f.mode === "review" ? await overview(db) : {}),
+      more: items.length === PAGE,
+      ...(mode === "review" ? await overview(db) : {}),
     }
   })
 }

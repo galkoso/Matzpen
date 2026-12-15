@@ -26,6 +26,13 @@ export async function identity(db: DB) {
   } = await db.auth.getUser()
   return user?.id
 }
+/** The active member behind the verified session JWT, resolved by PostgREST without calling the Auth server. */
+export async function member(db: DB) {
+  const { data, error } = await db.rpc("whoami")
+  // Signed-out callers run as anon, which may not call whoami. That is "no member", not an outage.
+  if (error && !["PGRST301", "42501"].includes(error.code)) throw new Failure(503, "השירות עמוס. נסו שוב")
+  return (data as string | null) ?? undefined
+}
 export class Failure extends Error {
   constructor(
     public status: number,

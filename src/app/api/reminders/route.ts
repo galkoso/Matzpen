@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { handle, rows, Failure, identity } from "@/lib/server"
+import { handle, rows, Failure, member } from "@/lib/server"
 import { shift, utc } from "@/lib/time"
 import type { Database } from "@/types/db"
 const input = z.discriminatedUnion("op", [
@@ -37,7 +37,7 @@ export function POST(req: Request) {
   return handle(req, async (db) => {
     const body = input.parse(await req.json())
     if (body.op === "remove") {
-      const uid = await identity(db)
+      const uid = await member(db)
       if (!uid) throw new Failure(401)
       return rows(await db.from("reminders").delete().eq("owner_id", uid).eq("id", body.id).select("id").single())
     }
