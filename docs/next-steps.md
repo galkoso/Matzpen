@@ -4,7 +4,7 @@ Phases 1–5 run locally with fictional data. Items marked done were built and t
 
 ## 1. Verify Google integrations with a test account
 
-Use a dedicated test Google account and a separate Google Cloud project, never the real battalion account first.
+Use a dedicated test Google account and a separate Google Cloud project, never the real battalion account first. Follow the click-by-click [Google setup guide](google-setup.md). `pnpm google:local on` switches this laptop to real Google mode, and `pnpm google:local off` switches back.
 
 **Google Drive (gallery)**
 
@@ -23,7 +23,8 @@ Use a dedicated test Google account and a separate Google Cloud project, never t
 **Google Calendar (Phase 2)**
 
 - [ ] Same test project: enable the Calendar API, add the read-only calendar scopes and the `<APP_URL>/api/calendar/callback` redirect. Set `CALENDAR_ENABLED=true`.
-- [ ] Calendar read scopes are sensitive. Until Google verifies the OAuth app, it is limited to 100 users, so submit the consent screen for verification before rollout. Sign-in and `drive.file` use non-sensitive scopes.
+- [ ] Calendar read scopes are sensitive. Until Google verifies the app, users see an "unverified app" warning and the app is limited to 100 users granting those scopes. Only about 26 managers connect calendars. Decide between verification (needs an owned domain; materials are in [google-verification.md](google-verification.md)) and running unverified, optionally with a separate Calendar-only project.
+- [ ] While the Google project is in Testing status, authorizations expire after 7 days. Publish the app before real use.
 - [ ] Connect one team calendar and one company calendar. Check recurring events, cancellations, all-day events and the five-minute scheduled sync.
 
 **Google sign-in**
@@ -31,6 +32,10 @@ Use a dedicated test Google account and a separate Google Cloud project, never t
 - [ ] Configure the Google provider in the hosted Supabase project with the `<APP_URL>/api/google/callback` redirect. Sign in, register with an invitation code, sign out.
 
 ## 2. Prepare hosted environments (no public launch yet)
+
+The [hosting setup guide](hosting-setup.md) lists what the owner does. `pnpm provision` (dry run by default) handles migrations, functions, secrets, Vault, Vercel variables, deployment and a smoke test.
+
+- [x] Provisioning script, Vault job-secret function, privacy and terms pages, and the setup and verification guides are ready.
 
 - [ ] Create separate Supabase projects for preview and production on the Free plan. Apply migrations with `supabase db push`. Don't run the seed.
 - [ ] Deploy the Edge Functions (`calendar-sync`, `maintenance`). Create the Vault secrets they need (`maintenance_url`, `maintenance_token`, `app_url` and `cron_secret`), and confirm all four Cron jobs run (`cron.job_run_details`).
