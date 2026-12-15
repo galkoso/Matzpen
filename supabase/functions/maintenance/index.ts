@@ -7,6 +7,15 @@ Deno.serve(async(req)=>{
  if(error)return new Response(null,{status:500})
  if(!data)return Response.json({busy:true})
  if(data.length&&(await db.storage.from('pdf').remove(data)).error)return new Response(null,{status:502})
- const finish=await db.rpc('finish_cleanup',{total:data.length})
- return Response.json({removed:data.length},{status:finish.error?500:200})
+ // Abandoned uploads from the learning center and the local media store.
+ const orphans=await db.rpc('upload_orphans')
+ if(orphans.error)return new Response(null,{status:500})
+ let total=data.length
+ for(const bucket of ['learning','media'] as const){
+  const names=(orphans.data as Record<string,string[]>)[bucket]
+  if(names.length&&(await db.storage.from(bucket).remove(names)).error)return new Response(null,{status:502})
+  total+=names.length
+ }
+ const finish=await db.rpc('finish_cleanup',{total})
+ return Response.json({removed:total},{status:finish.error?500:200})
 })

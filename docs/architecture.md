@@ -47,3 +47,22 @@ For a future clean installation, the operator must initialize the organizational
 Before any live use, configure daily encrypted, access-controlled database backups with seven daily and four weekly copies. Include auth identities and application rows in a consistent snapshot. Separately copy the private PDF bucket with checksums and retain encryption keys in a secret manager. Database backups alone cannot restore object bytes. Monitor storage, egress, auth errors, function failures and age of the latest successful backup.
 
 Test restoration quarterly in a disposable isolated project. Restore compatible Supabase services and schema, restore users and application records preserving UUIDs, restore object bytes, reconfigure local secrets and disable external jobs. Compare record counts and file hashes. Run the policy tests, verify a sample signed download, check invitation state and verify cross-team isolation. Record recovery time before authorizing a cutover. No live backup or restore was performed here.
+
+## Phase 4 · Media and learning
+
+```mermaid
+erDiagram
+  profiles ||--o{ media_files : uploads
+  teams ||--o{ media_files : "assigned to"
+  companies ||--o{ media_files : "assigned to"
+  media_categories o|--o{ media_files : classifies
+  knowledge_packages o|--o{ learning_resources : groups
+  learning_resources ||--o{ learning_resource_reads : tracks
+  profiles ||--o{ learning_resource_reads : owns
+```
+
+`media_files` stores metadata and the provider identifier only. Bytes live in Google Drive in production, or in a private `media` Storage bucket locally. `app_private.drive`, `drive_folders` and `drive_pending` hold the single battalion Drive connection, its folder cache and ten-minute OAuth verifiers. Refresh tokens are encrypted with a Vault key, exactly like calendar credentials. All media writes go through the service-only `media_job` RPC, which takes the actor from Supabase Auth. Learning writes use invoker RPCs that check the `content` or `admin` role. The `content` role is not organizational, so it survives team moves.
+
+Browsers upload directly to the provider. The server opens a Drive resumable session bound to the app origin, or a signed Storage upload, so large videos never pass through a serverless function. The server never trusts a client file id. It finds the object by the upload id it assigned (`appProperties.matzpen` in Drive), compares size and type, and checks leading bytes before marking it stored. Playback and downloads stream through `/api/media/file` after an RLS check, in byte ranges of at most 4 MB so responses stay within serverless limits. Drive links and tokens never reach the browser. No public sharing links are created.
+
+Back up Drive media separately. Database backups contain only metadata and Drive identifiers. Include the `learning` Storage bucket in object backups.

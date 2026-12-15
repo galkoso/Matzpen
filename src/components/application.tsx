@@ -17,6 +17,8 @@ import {
   Users,
   Building2,
   Megaphone,
+  Images,
+  GraduationCap,
 } from "lucide-react"
 import dynamic from "next/dynamic"
 import { Button } from "./ui/button"
@@ -31,6 +33,8 @@ import { ReminderBar } from "./reminders"
 const Reminders = dynamic(() => import("./reminders"))
 const Week = dynamic(() => import("./week"))
 const Announcements = dynamic(() => import("./announcements"))
+const Gallery = dynamic(() => import("./gallery"))
+const Learning = dynamic(() => import("./learning"))
 const Management = dynamic(() => import("./management"))
 const nav = [
   ["home", "בית", House],
@@ -86,6 +90,14 @@ function Shell({ google }: { google: boolean }) {
   const d = query.data
   useEffect(() => {
     if (location.search.includes("error=calendar")) window.setTimeout(() => setMessage("חיבור היומן בוטל או נכשל. נסו שוב"), 0)
+    if (location.search.includes("error=drive")) window.setTimeout(() => setMessage("חיבור Google Drive בוטל או נכשל. נסו שוב"), 0)
+    if (location.search.includes("drive=connected")) {
+      window.setTimeout(() => {
+        setMessage("Google Drive חובר")
+        setView("gallery")
+      }, 0)
+      history.replaceState(null, "", "/")
+    }
     if (location.search.includes("error=auth")) window.setTimeout(() => setMessage("הכניסה נכשלה. נסו שוב"), 0)
     if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js")
     const tick = setInterval(() => setNow(new Date()), 30000)
@@ -268,6 +280,10 @@ function Shell({ google }: { google: boolean }) {
           <Reminders d={d} now={now} />
         ) : view === "home" ? (
           <Dashboard {...{ d, now, date, setDay, go }} />
+        ) : view === "gallery" ? (
+          <Gallery d={d} />
+        ) : view === "learning" ? (
+          <Learning d={d} />
         ) : view === "notices" ? (
           <Announcements d={d} />
         ) : view === "week" ? (
@@ -285,6 +301,16 @@ function Shell({ google }: { google: boolean }) {
               השבוע שלי
               <ChevronLeft className="ms-auto" />
             </button>
+            <button className="card row" onClick={() => go("learning")}>
+              <GraduationCap />
+              מרכז למידה
+              <ChevronLeft className="ms-auto" />
+            </button>
+            <button className="card row" onClick={() => go("gallery")}>
+              <Images />
+              גלריה
+              <ChevronLeft className="ms-auto" />
+            </button>
             <button className="card row" onClick={() => go("notices")}>
               <Megaphone />
               לוח מודעות
@@ -295,7 +321,7 @@ function Shell({ google }: { google: boolean }) {
               התזכורות שלי
               <ChevronLeft className="ms-auto" />
             </button>
-            {["profile", ...d.roles].map((v) => {
+            {["profile", ...d.roles.filter((r) => r !== "content")].map((v) => {
               const Icon = v === "admin" ? ShieldCheck : v === "deputy" ? Building2 : Users
               return (
                 <button className="card row" key={v} onClick={() => go(v)}>

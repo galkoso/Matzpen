@@ -240,3 +240,96 @@ it("enforces explicit visibility, targeting and revocation on the notice API", a
     await root.from("announcements").delete().eq("title", notice.title)
   }
 })
+it("uploads gallery media directly to storage, verifies it, and keeps it private until approved", async () => {
+  const print = () => crypto.randomUUID().replace(/-/g, "").repeat(2)
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...Array.from({ length: 60 }, (_, i) => i)])
+  const meta = { name: "בדיקה.jpg", mime: "image/jpeg", size: jpeg.length, fingerprint: print(), day: local(new Date()), category: null, candidate: true }
+  const file = (id: string, cookie: string, range?: string) => fetch(origin + "/api/media/file?id=" + id, { headers: { cookie, ...(range ? { range } : {}) } })
+  const ids: string[] = []
+  try {
+    const started = await (await post({ op: "begin", file: meta }, c, "media")).json()
+    ids.push(started.id)
+    expect((await fetch(started.upload.url, { method: "PUT", headers: started.upload.headers, body: jpeg })).ok).toBe(true)
+    expect((await post({ op: "stored", id: started.id }, c, "media")).ok).toBe(true)
+    expect((await file(started.id, m)).status).toBe(404)
+    const own = await file(started.id, c)
+    expect(own.status).toBe(200)
+    expect(new Uint8Array(await own.arrayBuffer())).toEqual(jpeg)
+    const part = await file(started.id, c, "bytes=2-5")
+    expect(part.status).toBe(206)
+    expect(part.headers.get("content-range")).toBe("bytes 2-5/" + jpeg.length)
+    expect((await post({ op: "begin", file: meta }, c, "media")).status).toBe(409)
+    expect((await post({ op: "moderate", id: started.id, status: "approved" }, c, "media")).status).toBe(403)
+    const review = await (await fetch(origin + "/api/media?mode=review", { headers: { cookie: a } })).json()
+    expect(review.items.some((x: { id: string }) => x.id === started.id)).toBe(true)
+    expect(review.quota.limit).toBeGreaterThan(0)
+    expect((await fetch(origin + "/api/media?mode=review", { headers: { cookie: c } })).status).toBe(403)
+    expect((await post({ op: "moderate", id: started.id, status: "approved" }, a, "media")).ok).toBe(true)
+    expect((await file(started.id, m)).status).toBe(200)
+    const gallery = await (await fetch(origin + "/api/media", { headers: { cookie: m } })).json()
+    expect(gallery.items.some((x: { id: string; candidate: boolean }) => x.id === started.id && x.candidate)).toBe(true)
+    expect((await post({ op: "moderate", id: started.id, status: "removed" }, a, "media")).ok).toBe(true)
+    expect((await file(started.id, c)).status).toBe(404)
+    expect((await root.storage.from("media").list("uploads", { search: started.id })).data).toHaveLength(0)
+
+    const fake = { ...meta, mime: "image/png", name: "fake.png", fingerprint: print() }
+    const spoof = await (await post({ op: "begin", file: fake }, c, "media")).json()
+    ids.push(spoof.id)
+    await fetch(spoof.upload.url, { method: "PUT", headers: spoof.upload.headers, body: jpeg })
+    expect((await post({ op: "stored", id: spoof.id }, c, "media")).status).toBe(400)
+    expect((await root.from("media_files").select("upload").eq("id", spoof.id).single()).data?.upload).toBe("failed")
+    expect((await post({ op: "begin", file: { ...meta, mime: "application/pdf" } }, c, "media")).status).toBe(400)
+    expect((await post({ op: "begin", file: { ...meta, size: 26214401, fingerprint: print() } }, c, "media")).status).toBe(400)
+  } finally {
+    await root.from("media_files").delete().in("id", ids)
+    await root.storage.from("media").remove(ids.map((id) => "uploads/" + id))
+  }
+})
+it("lets granted content managers publish validated learning files and tracks reads per user", async () => {
+  const learning = async (cookie: string) => (await fetch(origin + "/api/learning", { headers: { cookie } })).json()
+  const manager = (await data(m)).uid
+  const ids: string[] = []
+  const upload = async (bytes: Uint8Array<ArrayBuffer>, ext = "pdf") => {
+    const slot = await (await post({ op: "upload", ext }, m, "learning")).json()
+    expect((await fetch(slot.url, { method: "PUT", headers: { "Content-Type": slot.type }, body: bytes })).ok).toBe(true)
+    return slot.path as string
+  }
+  const pdf = new TextEncoder().encode("%PDF-1.4\n%%EOF")
+  const base = { id: null, package: null, week: 2, description: "", kind: "pdf", url: null, path: null, name: "סיכום.pdf", published: true }
+  try {
+    expect((await post({ op: "upload", ext: "pdf" }, m, "learning")).status).toBe(403)
+    expect((await post({ op: "role", user: manager, role: "content", grant: true }, a)).ok).toBe(true)
+    expect((await learning(m)).editor).toBe(true)
+    const draft = await (await post({ op: "package", id: null, week: 2, title: "חבילת בדיקה", description: "", published: false }, m, "learning")).json()
+    ids.push(draft)
+    const fake = await upload(new TextEncoder().encode("not a pdf"))
+    expect((await post({ ...base, op: "resource", title: "מזויף", path: fake }, m, "learning")).status).toBe(400)
+    const inside = await (await post({ ...base, op: "resource", package: draft, title: "בתוך טיוטה", path: await upload(pdf) }, m, "learning")).json()
+    ids.push(inside)
+    const open = await (await post({ ...base, op: "resource", title: "פתוח", kind: "link", url: "https://example.test/x", name: null }, m, "learning")).json()
+    ids.push(open)
+    const cadet = await learning(c)
+    expect(cadet.editor).toBe(false)
+    expect(cadet.resources.some((r: { id: string }) => r.id === inside)).toBe(false)
+    expect(cadet.resources.find((r: { id: string }) => r.id === open)).toMatchObject({ title: "פתוח", url: "https://example.test/x" })
+    expect((await post({ op: "open", id: inside }, c, "learning")).status).toBe(404)
+    expect((await post({ op: "package", id: draft, week: 2, title: "חבילת בדיקה", description: "", published: true }, m, "learning")).ok).toBe(true)
+    const link = await (await post({ op: "open", id: inside }, c, "learning")).json()
+    expect(await (await fetch(link)).text()).toBe("%PDF-1.4\n%%EOF")
+    expect((await post({ op: "read", id: inside, done: true }, c, "learning")).ok).toBe(true)
+    expect((await learning(c)).reads).toContain(inside)
+    expect((await learning(m)).reads).not.toContain(inside)
+    expect((await post({ op: "read", id: inside, done: false }, c, "learning")).ok).toBe(true)
+    expect((await learning(c)).reads).not.toContain(inside)
+    expect((await post({ op: "delete", id: open }, c, "learning")).status).toBe(403)
+    const stored = (await root.from("learning_resources").select("path").eq("id", inside).single()).data!.path!
+    expect((await post({ op: "delete", id: inside }, m, "learning")).ok).toBe(true)
+    expect((await root.storage.from("learning").list("files", { search: stored.slice(6) })).data).toHaveLength(0)
+  } finally {
+    await post({ op: "role", user: manager, role: "content", grant: false }, a)
+    const left = (await root.from("learning_resources").select("path").in("id", ids)).data?.flatMap((r) => (r.path ? [r.path] : [])) ?? []
+    if (left.length) await root.storage.from("learning").remove(left)
+    await root.from("learning_resources").delete().in("id", ids)
+    await root.from("knowledge_packages").delete().in("id", ids)
+  }
+})

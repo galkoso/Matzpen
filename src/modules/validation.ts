@@ -9,7 +9,7 @@ export const actions = z.discriminatedUnion("op", [
   registration.extend({ op: z.literal("register") }),
   z.object({ op: z.literal("complete"), id, done: z.boolean() }),
   z.object({ op: z.literal("deadline"), id, team: key, due, previous: due }),
-  z.object({ op: z.literal("role"), user: id, role: z.enum(["manager", "admin", "deputy"]), grant: z.boolean() }),
+  z.object({ op: z.literal("role"), user: id, role: z.enum(["manager", "admin", "deputy", "content"]), grant: z.boolean() }),
   z.object({ op: z.literal("profile"), user: id, team: key, active: z.boolean() }),
   z.object({ op: z.literal("positions"), user: id, values: z.array(z.object({ position: key, scope: z.enum(["team", "company", "battalion"]) })).max(100) }),
   z.object({ op: z.literal("course"), starts: z.iso.date(), ends: z.iso.date() }).refine((v) => v.starts <= v.ends),

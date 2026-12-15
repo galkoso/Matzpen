@@ -274,3 +274,154 @@ test("administrator publishes and hides a team announcement shown on the cadet d
     await root.from("announcements").delete().eq("title", title)
   }
 })
+function png(seed: number, w = 160, h = 120) {
+  const { deflateSync, crc32 } = require("node:zlib") as typeof import("node:zlib")
+  const chunk = (type: string, data: Buffer) => {
+    const out = Buffer.alloc(12 + data.length)
+    out.writeUInt32BE(data.length, 0)
+    out.write(type, 4, "ascii")
+    data.copy(out, 8)
+    out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length)
+    return out
+  }
+  const raw = Buffer.alloc((w * 3 + 1) * h)
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const o = y * (w * 3 + 1) + 1 + x * 3
+      raw[o] = (x * 255) / w
+      raw[o + 1] = (seed * 70 + y * 2) % 256
+      raw[o + 2] = 160 - (y * 120) / h
+    }
+  const head = Buffer.alloc(13)
+  head.writeUInt32BE(w, 0)
+  head.writeUInt32BE(h, 4)
+  head.set([8, 2, 0, 0, 0], 8)
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", head),
+    chunk("IDAT", deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
+  ])
+}
+test("cadet uploads several photos with progress, administrator moderates and the course sees approved media", async ({ page: p, browser }) => {
+  const stamp = Date.now()
+  const names = ["מסע-" + stamp + ".png", "טקס-" + stamp + ".png"]
+  try {
+    await login(p, "צוער")
+    await click(p, "עוד")
+    await click(p, "גלריה")
+    await click(p, "העלאה")
+    await p.getByLabel("קבצים (תמונות עד 25 מ״ב, וידאו עד 2 ג״ב)").setInputFiles([
+      { name: names[0], mimeType: "image/png", buffer: png(stamp % 7) },
+      { name: names[1], mimeType: "image/png", buffer: png((stamp % 7) + 2) },
+      { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("x") },
+    ])
+    await p.getByLabel("מועמד לסרט הסיום").check()
+    await click(p, "העלאת הקבצים")
+    await expect(p.getByText("הועלה וממתין לאישור")).toHaveCount(2)
+    await expect(p.getByText("סוג קובץ לא נתמך")).toBeVisible()
+    await screenshot(p, "gallery-upload")
+    await click(p, "ההעלאות שלי")
+    await expect(p.getByRole("article").filter({ hasText: "ממתין לאישור" })).toHaveCount(2)
+    await click(p, "גלריה")
+    await expect(p.locator(`img[alt="${names[0]}"]`)).toHaveCount(0)
+
+    const admin = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage()
+    await login(admin, "מנהל מערכת")
+    await click(admin, "עוד")
+    await click(admin, "גלריה")
+    await click(admin, "ניהול מדיה")
+    await expect(admin.getByText("אחסון הדגמה מקומי")).toBeVisible()
+    for (const name of names) await expect(admin.locator(`img[alt="${name}"]`)).toBeVisible()
+    await admin.evaluate(() => Promise.all([...document.images].map((i) => ((i.loading = "eager"), i.decode().catch(() => undefined)))))
+    await screenshot(admin, "gallery-review")
+    await admin
+      .getByRole("article")
+      .filter({ has: admin.locator(`img[alt="${names[0]}"]`) })
+      .getByRole("button", { name: "אישור" })
+      .click()
+    await admin
+      .getByRole("article")
+      .filter({ has: admin.locator(`img[alt="${names[1]}"]`) })
+      .getByRole("button", { name: "דחייה" })
+      .click()
+    await expect(admin.locator(`img[alt="${names[0]}"]`)).toHaveCount(0)
+    await admin.getByLabel("סטטוס").selectOption("approved")
+    await admin.getByLabel("סרט הסיום").selectOption("true")
+    await expect(admin.locator(`img[alt="${names[0]}"]`)).toBeVisible()
+
+    const manager = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage()
+    await login(manager, "ממ״ש")
+    await click(manager, "עוד")
+    await click(manager, "גלריה")
+    const approved = manager.locator(`img[alt="${names[0]}"]`)
+    await expect(approved).toBeVisible()
+    await expect.poll(() => approved.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(160)
+    await expect(manager.locator(`img[alt="${names[1]}"]`)).toHaveCount(0)
+    await screenshot(manager, "gallery")
+  } finally {
+    const { data } = await root.from("media_files").select("id").in("name", names)
+    await root.storage.from("media").remove((data ?? []).map((r) => "uploads/" + r.id))
+    await root.from("media_files").delete().in("name", names)
+  }
+})
+test("administrator publishes a knowledge package and the cadet opens it and tracks reading", async ({ page: p, browser }) => {
+  const title = "חבילת הובלה " + Date.now()
+  try {
+    await login(p, "מנהל מערכת")
+    await click(p, "עוד")
+    await click(p, "מרכז למידה")
+    await click(p, "ניהול תוכן")
+    await p.getByText("חבילת ידע חדשה").click()
+    await p.getByLabel("שם החבילה").fill(title)
+    await p.getByLabel("תיאור").first().fill("חומרי הכנה לשבוע ההובלה")
+    await p.getByLabel("מפורסם").first().check()
+    await click(p, "שמירת חבילה")
+    await expect(p.getByRole("heading", { name: title })).toBeVisible()
+    await p.getByText("חומר חדש").click()
+    const form = p.locator("details", { hasText: "חומר חדש" })
+    await form.getByLabel("חבילת ידע").selectOption((await form.getByLabel("חבילת ידע").locator("option", { hasText: title }).getAttribute("value"))!)
+    await form.getByLabel("כותרת").fill("מאמר על הנעת צוות")
+    await form.getByLabel("סוג").selectOption("reading")
+    await form.getByLabel("מקור").selectOption("url")
+    await form.getByLabel("קישור", { exact: true }).fill("https://he.wikipedia.org/wiki/מוטיבציה")
+    await form.getByLabel("מפורסם").check()
+    await click(p, "שמירת חומר")
+    await expect(p.locator("section.package", { hasText: title }).getByRole("heading", { name: "מאמר על הנעת צוות" })).toBeVisible()
+    await form.getByLabel("חבילת ידע").selectOption((await form.getByLabel("חבילת ידע").locator("option", { hasText: title }).getAttribute("value"))!)
+    await form.getByLabel("כותרת").fill("מצגת פתיחה")
+    await form.getByLabel("סוג").selectOption("pdf")
+    await form.getByLabel(/^קובץ/).setInputFiles({ name: "פתיחה.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n1 0 obj\n%%EOF") })
+    await form.getByLabel("מפורסם").check()
+    await click(p, "שמירת חומר")
+    const pack = p.locator("section.package", { hasText: title })
+    await expect(pack.getByRole("heading", { name: "מצגת פתיחה" })).toBeVisible()
+    await expect(pack.getByRole("heading", { name: "מאמר על הנעת צוות" })).toBeVisible()
+    await screenshot(p, "learning-editor")
+
+    const cadet = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage()
+    await login(cadet, "צוער")
+    await click(cadet, "עוד")
+    await click(cadet, "מרכז למידה")
+    const section = cadet.locator("section.package", { hasText: title })
+    await expect(section).toBeVisible()
+    await expect(cadet.getByRole("button", { name: "ניהול תוכן" })).toHaveCount(0)
+    await expect(section.getByRole("link", { name: "פתיחת הקישור" })).toHaveAttribute("href", "https://he.wikipedia.org/wiki/מוטיבציה")
+    const download = cadet.waitForEvent("download")
+    await section.getByRole("button", { name: "הורדת פתיחה.pdf" }).click()
+    expect((await download).suggestedFilename()).toBe("פתיחה.pdf")
+    const item = section.getByRole("article").filter({ hasText: "מצגת פתיחה" })
+    await item.getByRole("button", { name: "סימון כנקרא" }).click()
+    await expect(item.getByRole("button", { name: "נקרא · ביטול" })).toBeVisible()
+    await screenshot(cadet, "learning")
+    await item.getByRole("button", { name: "נקרא · ביטול" }).click()
+    await expect(item.getByRole("button", { name: "סימון כנקרא" })).toBeVisible()
+  } finally {
+    const { data: pack } = await root.from("knowledge_packages").select("id").eq("title", title)
+    const ids = (pack ?? []).map((x) => x.id)
+    const { data: files } = await root.from("learning_resources").select("path").in("package_id", ids)
+    await root.storage.from("learning").remove((files ?? []).flatMap((f) => (f.path ? [f.path] : [])))
+    await root.from("learning_resources").delete().in("package_id", ids)
+    await root.from("knowledge_packages").delete().in("id", ids)
+  }
+})

@@ -30,3 +30,11 @@ select a,u::uuid,p.first_name||' '||p.last_name,t,b,i,true,now()-h*interval '1 h
  ('battalion:1','00000000-0000-4000-8000-000000000004','ברוכים הבאים למצפן','כאן יפורסמו הודעות הגדוד, הפלוגה והצוות. הודעות חשובות יופיעו גם בדף הבית.',true,30),
  ('team:1','00000000-0000-4000-8000-000000000004','שינוי חדר למפגש הצוות','מפגש הצוות מחר יתקיים בחדר 4 במקום בחדר הצוות.',false,3)
 ) v(a,u,t,b,i,h) join profiles p on p.id=v.u::uuid;
+with p as (insert into knowledge_packages(week,title,description,published) values
+ (1,'פתיחת הקורס','חומרי היכרות לשבוע הראשון.',true),(2,'עבודת צוות','רקע וכלים להובלת צוות.',true) returning id,week)
+insert into learning_resources(package_id,week,title,description,kind,url,published)
+select p.id,p.week,r.title,r.description,r.kind,r.url,true from p join (values
+ (1,'מבוא לעבודת צוות','קריאת רקע קצרה.','reading','https://he.wikipedia.org/wiki/עבודת_צוות'),
+ (2,'מנהיגות','סקירה כללית.','link','https://he.wikipedia.org/wiki/מנהיגות'),
+ (2,'הקשבה פעילה','כלים לשיחה אפקטיבית.','reading','https://he.wikipedia.org/wiki/הקשבה_פעילה')
+) r(w,title,description,kind,url) on r.w=p.week;

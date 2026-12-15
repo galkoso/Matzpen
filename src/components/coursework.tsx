@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { Check, Undo2, FileText, ExternalLink, ChevronDown } from "lucide-react"
 import { local } from "@/lib/time"
-import { request, Props } from "@/lib/client"
+import { request, Props, saveAs } from "@/lib/client"
 import { Button } from "./ui/button"
 import type { Data } from "@/modules/data"
 export function Files({ d, id }: { d: Data; id: string }) {
@@ -16,7 +16,7 @@ export function Files({ d, id }: { d: Data; id: string }) {
             variant="outline"
             onClick={async () => {
               try {
-                location.assign(await request("files", { op: "download", path: f.path }))
+                await saveAs(await request("files", { op: "download", path: f.path }), f.name)
               } catch {
                 set(true)
               }
