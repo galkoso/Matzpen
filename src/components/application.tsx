@@ -27,6 +27,7 @@ import { local, sunday } from "@/lib/time"
 import { request, roles, Send } from "@/lib/client"
 import type { Data } from "@/modules/data"
 import { logout as signOut } from "@/app/logout"
+import { disable as disablePush } from "@/lib/push"
 import { Dashboard } from "./dashboard"
 import { Coursework } from "./coursework"
 import { ReminderBar } from "./reminders"
@@ -98,6 +99,11 @@ function Shell({ google }: { google: boolean }) {
       }, 0)
       history.replaceState(null, "", "/")
     }
+    // Opened from a reminder notification.
+    if (new URLSearchParams(location.search).get("view") === "reminders") {
+      window.setTimeout(() => setView("reminders"), 0)
+      history.replaceState(null, "", "/")
+    }
     if (location.search.includes("error=auth")) window.setTimeout(() => setMessage("הכניסה נכשלה. נסו שוב"), 0)
     if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js")
     const tick = setInterval(() => setNow(new Date()), 30000)
@@ -142,6 +148,7 @@ function Shell({ google }: { google: boolean }) {
     setBusy(true)
     try {
       if (value.op === "logout") {
+        await disablePush().catch(() => undefined)
         if (!(await signOut())) throw Error("ההתנתקות נכשלה")
       } else await request(route, value)
       if (["login", "logout", "register"].includes(String(value.op))) {

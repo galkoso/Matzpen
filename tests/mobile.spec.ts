@@ -466,3 +466,40 @@ test("an interrupted large video upload continues from where it stopped", async 
     await root.from("media_files").delete().eq("name", name)
   }
 })
+test("cadet turns on reminder notifications for this device and sign-out removes it", async ({ page: p, context }) => {
+  const owner = "00000000-0000-4000-8000-000000000001"
+  test.skip(!!(await root.from("push_subscriptions").select("id").eq("user_id", owner)).data?.length, "preserve existing devices")
+  await context.grantPermissions(["notifications"])
+  // Headless Chromium has no push service and reports notifications as denied. Stub those browser pieces only.
+  await p.addInitScript(() => {
+    Object.defineProperty(Notification, "permission", { get: () => "granted" })
+    Notification.requestPermission = async () => "granted"
+    let sub: object | null = null
+    const make = () => ({
+      endpoint: "http://127.0.0.1:9/push/e2e",
+      toJSON: () => ({ endpoint: "http://127.0.0.1:9/push/e2e", keys: { p256dh: "B" + "A".repeat(86), auth: "C".repeat(22) } }),
+      unsubscribe: async () => ((sub = null), true),
+    })
+    PushManager.prototype.subscribe = async () => (sub = make()) as unknown as PushSubscription
+    PushManager.prototype.getSubscription = async () => sub as unknown as PushSubscription
+  })
+  try {
+    await login(p, "צוער")
+    await click(p, "עוד")
+    await click(p, "התזכורות שלי")
+    await p.getByText("הגדרות התראות").click()
+    await expect(p.getByText("התראות כשהאפליקציה סגורה")).toBeVisible()
+    await click(p, "הפעלת התראות במכשיר זה")
+    await expect(p.getByRole("button", { name: "כיבוי התראות במכשיר זה" })).toBeVisible()
+    await expect
+      .poll(async () => (await root.from("push_subscriptions").select("endpoint").eq("user_id", owner)).data?.map((x) => x.endpoint))
+      .toEqual(["http://127.0.0.1:9/push/e2e"])
+    await screenshot(p, "push-settings")
+    await click(p, "עוד")
+    await click(p, "התנתקות")
+    await expect(p.getByText("באיזה תפקיד להיכנס?")).toBeVisible()
+    expect((await root.from("push_subscriptions").select("id").eq("user_id", owner)).data).toHaveLength(0)
+  } finally {
+    await root.from("push_subscriptions").delete().eq("user_id", owner)
+  }
+})
