@@ -1,3 +1,4 @@
+import type { Summary } from "./calendar/types"
 import { DB, rows, demo, Failure } from "@/lib/server"
 import type { Tables } from "@/types/db"
 type Snapshot = {
@@ -8,6 +9,7 @@ type Snapshot = {
   teams: Tables<"teams">[]
   companies: Tables<"companies">[]
   dates: Tables<"courses">
+  calendars: Summary[]
   events: Tables<"events">[]
   work: Tables<"work_items">[]
   deadlines: Tables<"deadlines">[]

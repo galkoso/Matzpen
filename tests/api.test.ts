@@ -135,3 +135,51 @@ it("course positions are informational and cannot change another cadet", async (
     await post({ ...edit, user: p.uid, values: before }, c)
   }
 })
+const calendar = (cookie: string, scope: string, op: string, fields: Record<string, unknown> = {}) => post({ op, scope, ...fields }, cookie, "calendar")
+const connections = async (cookie: string) => (await fetch(origin + "/api/calendar", { headers: { cookie } })).json()
+it("restricts calendar connections by role, organization and pending identity", async () => {
+  const deputy = await login(3)
+  expect((await connections(a)).connections).toHaveLength(26)
+  expect((await connections(c)).connections).toEqual([])
+  expect((await connections(m)).connections.map((x: { scope: string }) => x.scope)).toEqual(["team:1"])
+  expect((await connections(deputy)).connections.map((x: { scope: string }) => x.scope)).toEqual(["company:1"])
+  for (const [cookie, scope] of [
+    [m, "team:2"],
+    [deputy, "company:2"],
+    [c, "team:1"],
+    [m, "company:1"],
+    [deputy, "team:1"],
+  ]) {
+    expect((await calendar(cookie, scope, "start")).status).toBe(403)
+  }
+  const options = await (await calendar(m, "team:1", "start")).json()
+  expect(options.labels).toHaveLength(2)
+  expect((await calendar(a, "team:1", "connect", { id: options.id, index: 0 })).ok).toBe(false)
+})
+it("syncs both scopes, replaces safely, rejects replay and disconnects independently", async (ctx) => {
+  const deputy = await login(3)
+  const slots = [
+    [m, "team:1"],
+    [deputy, "company:1"],
+  ]
+  for (const [cookie] of slots) if ((await connections(cookie)).connections[0].provider) ctx.skip()
+  try {
+    for (const [cookie, scope] of slots) {
+      const { id } = await (await calendar(cookie, scope, "start")).json()
+      const result = await calendar(cookie, scope, "connect", { id, index: 0 })
+      expect(await result.json()).toBe(true)
+      expect((await calendar(cookie, scope, "connect", { id, index: 0 })).ok).toBe(false)
+    }
+    const snapshot = await data(c)
+    expect(new Set(snapshot.events.map((e: { source: string }) => e.source))).toEqual(new Set(["team:1", "company:1"]))
+    expect((await calendar(m, "team:1", "sync")).ok).toBe(true)
+    expect((await data(c)).events).toHaveLength(snapshot.events.length)
+    const { id } = await (await calendar(m, "team:1", "start")).json()
+    expect((await calendar(m, "team:1", "connect", { id, index: 1 })).ok).toBe(true)
+    expect((await data(c)).events.some((e: { title: string }) => e.title === "למידה משותפת")).toBe(true)
+    expect((await calendar(m, "team:1", "disconnect")).ok).toBe(true)
+    expect((await data(c)).events.every((e: { source: string }) => e.source === "company:1")).toBe(true)
+  } finally {
+    for (const [cookie, scope] of slots) await calendar(cookie, scope, "disconnect")
+  }
+}, 30000)
