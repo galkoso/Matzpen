@@ -1,7 +1,22 @@
 "use client"
 import { useEffect, useState, useRef } from "react"
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query"
-import { NotebookPen, Compass, House, ListChecks, BookOpen, Layers3, Menu, LogOut, ChevronLeft, ArrowLeft, ShieldCheck, Users, Building2 } from "lucide-react"
+import {
+  Bell,
+  NotebookPen,
+  Compass,
+  House,
+  ListChecks,
+  BookOpen,
+  Layers3,
+  Menu,
+  LogOut,
+  ChevronLeft,
+  ArrowLeft,
+  ShieldCheck,
+  Users,
+  Building2,
+} from "lucide-react"
 import dynamic from "next/dynamic"
 import { Button } from "./ui/button"
 import { Registration } from "./registration"
@@ -11,6 +26,8 @@ import type { Data } from "@/modules/data"
 import { logout as signOut } from "@/app/logout"
 import { Dashboard } from "./dashboard"
 import { Coursework } from "./coursework"
+import { ReminderBar } from "./reminders"
+const Reminders = dynamic(() => import("./reminders"))
 const Week = dynamic(() => import("./week"))
 const Management = dynamic(() => import("./management"))
 const nav = [
@@ -244,7 +261,10 @@ function Shell({ google }: { google: boolean }) {
         </div>
       </header>
       <main className="wrap content" aria-busy={busy}>
-        {view === "home" ? (
+        {view !== "reminders" && <ReminderBar uid={d.uid} now={now} go={go} />}
+        {view === "reminders" ? (
+          <Reminders d={d} now={now} />
+        ) : view === "home" ? (
           <Dashboard {...{ d, now, date, setDay, go }} />
         ) : view === "week" ? (
           <Week dirtyRef={dirtyRef} uid={d.uid} key={d.uid} />
@@ -259,6 +279,11 @@ function Shell({ google }: { google: boolean }) {
             <button className="card row" onClick={() => go("week")}>
               <NotebookPen />
               השבוע שלי
+              <ChevronLeft className="ms-auto" />
+            </button>
+            <button className="card row" onClick={() => go("reminders")}>
+              <Bell />
+              התזכורות שלי
               <ChevronLeft className="ms-auto" />
             </button>
             {["profile", ...d.roles].map((v) => {

@@ -212,3 +212,29 @@ test("private journal saves corrections, rejects concurrent edits and recovers a
     await root.from("notes").delete().eq("owner_id", user).eq("kind", "week").eq("on_date", week)
   }
 })
+test("create, edit and delete a personal reminder", async ({ page: p }) => {
+  await login(p, "צוער")
+  const owner = "00000000-0000-4000-8000-000000000001"
+  test.skip(!!(await root.from("reminders").select("id").eq("owner_id", owner)).data?.length, "preserve existing reminders")
+  await click(p, "עוד")
+  await click(p, "התזכורות שלי")
+  try {
+    await click(p, "הוספת תזכורת")
+    await p.getByLabel("סוג פריט").selectOption("assignment")
+    await p.getByLabel("בחירת פריט").selectOption({ index: 1 })
+    await p.getByLabel("מתי להזכיר?").selectOption("fixed")
+    await p.getByLabel("מועד התזכורת").fill("2098-03-30T09:00")
+    await click(p, "שמירת תזכורת")
+    await expect(p.getByText(/30.03.98/)).toBeVisible()
+    await click(p, "עריכה")
+    await p.getByLabel("מועד התזכורת").fill("2098-04-01T12:00")
+    await click(p, "שמירת תזכורת")
+    await expect(p.getByText(/01.04.98/)).toBeVisible()
+    await screenshot(p, "reminders")
+    p.once("dialog", (d) => d.accept())
+    await click(p, "מחיקה")
+    await expect(p.getByRole("article")).toHaveCount(0)
+  } finally {
+    await root.from("reminders").delete().eq("owner_id", owner).eq("kind", "assignment").gte("fixed_at", "2098-03-30").lt("fixed_at", "2098-04-02")
+  }
+})
