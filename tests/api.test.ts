@@ -183,3 +183,60 @@ it("syncs both scopes, replaces safely, rejects replay and disconnects independe
     for (const [cookie, scope] of slots) await calendar(cookie, scope, "disconnect")
   }
 }, 30000)
+it("keeps private week records inaccessible through privileged application sessions", async () => {
+  const { uid } = await data(c)
+  const entry = { owner: uid, date: "2098-05-02", revision: 0, kind: "day", body: crypto.randomUUID(), changes: [] }
+  const read = async (cookie: string) => (await fetch(origin + "/api/week?date=" + entry.date, { headers: { cookie } })).json()
+  expect((await post(entry, a, "week")).status).toBe(403)
+  expect((await post(entry, c, "week")).ok).toBe(true)
+  try {
+    expect((await post({ ...entry, body: "outdated" }, c, "week")).status).toBe(409)
+    expect((await read(c)).notes.some((r: { body: string }) => r.body === entry.body)).toBe(true)
+    for (const cookie of [a, m, await login(3)]) expect(JSON.stringify(await read(cookie))).not.toContain(entry.body)
+  } finally {
+    await root.from("notes").delete().eq("owner_id", uid).eq("body", entry.body)
+  }
+})
+it("follows current team deadlines and rejects edits to another member’s reminders", async () => {
+  const snapshot = await data(c)
+  const item = snapshot.work.find((w: { kind: string }) => w.kind === "assignment")
+  const create = { op: "save", id: null, kind: "assignment", target: item.id, minutes: 20, instant: null }
+  const id = await (await post(create, c, "reminders")).json()
+  expect(typeof id).toBe("string")
+  try {
+    const list = async (cookie: string) => (await fetch(origin + "/api/reminders", { headers: { cookie } })).json()
+    const own = (await list(c)).find((x: { id: string }) => x.id === id)
+    expect(Date.parse(own.target_at) - Date.parse(own.fire_at)).toBe(1200000)
+    expect(JSON.stringify(await list(a))).not.toContain(id)
+    expect((await post({ ...create, id }, a, "reminders")).status).toBe(403)
+    expect((await post({ op: "remove", id }, m, "reminders")).ok).toBe(false)
+    const foreign = await root.from("events").select("id").eq("team_id", 2).limit(1).single()
+    expect((await post({ ...create, kind: "event", target: foreign.data!.id }, c, "reminders")).ok).toBe(false)
+  } finally {
+    await root.from("reminders").delete().eq("id", id)
+  }
+})
+it("enforces explicit visibility, targeting and revocation on the notice API", async (ctx) => {
+  const { uid } = await data(m),
+    destination = "team:1"
+  const grant = { op: "grant", person: uid, destination, enabled: true }
+  const existing = await root.from("publishers").select().eq("user_id", uid).eq("audience", destination)
+  if (existing.data?.length) ctx.skip()
+  const notice = { op: "publish", id: null, destination, title: crypto.randomUUID(), body: "בדיקה", important: true, visible: true }
+  const feed = async () => (await fetch(origin + "/api/notices?mode=important", { headers: { cookie: c } })).text()
+  expect((await post(grant, m, "notices")).status).toBe(403)
+  expect((await post(notice, m, "notices")).status).toBe(403)
+  try {
+    expect((await post(grant, a, "notices")).ok).toBe(true)
+    expect((await post({ ...notice, destination: "company:1" }, m, "notices")).status).toBe(403)
+    const id = await (await post(notice, m, "notices")).json()
+    expect(await feed()).toContain(notice.title)
+    expect((await post({ ...notice, id, visible: false }, m, "notices")).ok).toBe(true)
+    expect(await feed()).not.toContain(notice.title)
+    await post({ ...grant, enabled: false }, a, "notices")
+    expect((await post({ ...notice, id }, m, "notices")).status).toBe(403)
+  } finally {
+    await root.from("publishers").delete().eq("user_id", uid).eq("audience", destination)
+    await root.from("announcements").delete().eq("title", notice.title)
+  }
+})
