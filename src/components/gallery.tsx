@@ -1,14 +1,18 @@
 import { useRef, useState } from "react"
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query"
-import { Images, Upload, RotateCcw, Check, X, Trash2, Film, HardDrive, Download } from "lucide-react"
+import { Images, ImageOff, Upload, RotateCcw, Check, X, Trash2, Film, HardDrive, Download } from "lucide-react"
 import { request } from "@/lib/client"
+import { derivatives } from "@/modules/media/derive"
 import { status, upload, UploadError, type Reply, type Transport } from "@/modules/media/resumable"
 import { local } from "@/lib/time"
 import type { Data } from "@/modules/data"
 import type { Tables } from "@/types/db"
 import { Button } from "./ui/button"
 import { Input } from "./ui/input"
-type Item = Omit<Tables<"media_files">, "uploader" | "fingerprint" | "provider" | "remote_id" | "stored_at" | "reviewed_by" | "reviewed_at">
+type Item = Omit<Tables<"media_files">, "uploader" | "fingerprint" | "provider" | "remote_id" | "stored_at" | "reviewed_by" | "reviewed_at"> & {
+  thumbUrl: string | null
+  previewUrl: string | null
+}
 type Page = {
   items: Item[]
   categories: Tables<"media_categories">[]
@@ -50,6 +54,15 @@ const send: Transport = (url, headers, body, progress) =>
     xhr.onerror = () => reject(new UploadError("network", "החיבור נקטע. אפשר להמשיך מהנקודה שנעצרה"))
     xhr.send(body)
   })
+async function attach(id: string, file: File) {
+  const { thumb, preview } = await derivatives(file)
+  if (!thumb) return
+  const slots = await request("media", { op: "derive", id })
+  const put = (url: string, body: Blob) => fetch(url, { method: "PUT", headers: { "Content-Type": "image/jpeg", "x-upsert": "true" }, body })
+  await put(slots.thumb, thumb)
+  if (preview && slots.preview) await put(slots.preview, preview)
+  await request("media", { op: "derived", id })
+}
 type Saved = { id: string; url: string; headers: Record<string, string>; at: number }
 const slot = (uid: string, print: string) => "matzpen-upload:" + uid + ":" + print
 /** Remembers an open session so a retry or a reload continues instead of restarting. Sessions last a week. */
@@ -109,6 +122,8 @@ function Uploader({ d, categories, enabled }: { d: Data; categories: Page["categ
       const headers = saved.headers
       await upload(saved.url, job.file, (url, h, body, p) => send(url, body ? { ...headers, ...h } : h, body, p), onProgress, from)
       await request("media", { op: "stored", id })
+      // Thumbnails are best effort. The upload already succeeded.
+      await attach(id, job.file).catch(() => undefined)
       sessions.drop(d.uid, print)
       update(job.key, { state: "done", progress: 1 })
     } catch (e) {
@@ -213,13 +228,26 @@ function Uploader({ d, categories, enabled }: { d: Data; categories: Page["categ
     </div>
   )
 }
-function Preview({ item }: { item: Item }) {
-  const src = "/api/media/file?id=" + item.id
-  return item.mime.startsWith("video/") ? (
-    <video src={src} controls preload="metadata" playsInline />
-  ) : (
-    // eslint-disable-next-line @next/next/no-img-element -- private, permission-checked media cannot use the public image optimizer.
-    <img src={src} alt={item.name} loading="lazy" decoding="async" />
+/** Gallery tiles use small device-made thumbnails. Moderators see the original, or the JPEG preview for HEIC. */
+function Preview({ item, review }: { item: Item; review?: boolean }) {
+  const original = "/api/media/file?id=" + item.id
+  if (item.mime.startsWith("video/"))
+    return <video src={original} poster={item.thumbUrl ?? undefined} controls preload={item.thumbUrl ? "none" : "metadata"} playsInline />
+  const heif = item.mime === "image/heic" || item.mime === "image/heif"
+  const full = heif ? item.previewUrl : original
+  const shown = review ? (full ?? item.thumbUrl) : (item.thumbUrl ?? full)
+  if (!shown)
+    return (
+      <a className="no-preview" href={original} download={item.name}>
+        <ImageOff />
+        אין תצוגה מקדימה בדפדפן זה · הורדה
+      </a>
+    )
+  return (
+    <a href={full ?? shown} target="_blank" rel="noopener noreferrer" aria-label={"פתיחת " + item.name}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- private, permission-checked media cannot use the public image optimizer. */}
+      <img src={shown} alt={item.name} loading="lazy" decoding="async" />
+    </a>
   )
 }
 function useMedia(params: Record<string, string>) {
@@ -232,7 +260,7 @@ function useMedia(params: Record<string, string>) {
     staleTime: 30000,
   })
 }
-function Grid({ d, q, children }: { d: Data; q: ReturnType<typeof useMedia>; children?: (item: Item) => React.ReactNode }) {
+function Grid({ d, q, review, children }: { d: Data; q: ReturnType<typeof useMedia>; review?: boolean; children?: (item: Item) => React.ReactNode }) {
   const items = q.data?.pages.flatMap((p) => p.items) ?? []
   const team = (id: number) => d.teams.find((t) => t.id === id)?.name
   if (q.isLoading) return <p>טוענים…</p>
@@ -243,7 +271,7 @@ function Grid({ d, q, children }: { d: Data; q: ReturnType<typeof useMedia>; chi
       <div className="media-grid">
         {items.map((item) => (
           <article key={item.id} className="card media-tile">
-            <Preview item={item} />
+            <Preview item={item} review={review} />
             <div className="row wrapline">
               <span className="tag">שבוע {item.week}</span>
               {item.candidate && (
@@ -375,7 +403,7 @@ function Review({ d }: { d: Data }) {
         ])}
       </div>
       {error && <p className="danger">{error}</p>}
-      <Grid d={d} q={q}>
+      <Grid d={d} q={q} review>
         {(item) => (
           <div className="row wrapline">
             {item.status !== "approved" && (

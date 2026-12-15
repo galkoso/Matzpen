@@ -357,11 +357,14 @@ test("cadet uploads several photos with progress, administrator moderates and th
     const approved = manager.locator(`img[alt="${names[0]}"]`)
     await expect(approved).toBeVisible()
     await expect.poll(() => approved.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(160)
+    // The gallery serves the device-made thumbnail; the moderator saw the original.
+    await expect(approved).toHaveAttribute("src", /\/storage\/v1\/object\/sign\/thumbs\/t\//)
     await expect(manager.locator(`img[alt="${names[1]}"]`)).toHaveCount(0)
     await screenshot(manager, "gallery")
   } finally {
     const { data } = await root.from("media_files").select("id").in("name", names)
     await root.storage.from("media").remove((data ?? []).map((r) => "uploads/" + r.id))
+    await root.storage.from("thumbs").remove((data ?? []).map((r) => "t/" + r.id + ".jpg"))
     await root.from("media_files").delete().in("name", names)
   }
 })
@@ -459,6 +462,7 @@ test("an interrupted large video upload continues from where it stopped", async 
   } finally {
     const { data } = await root.from("media_files").select("id").eq("name", name)
     await root.storage.from("media").remove((data ?? []).map((r) => "uploads/" + r.id))
+    await root.storage.from("thumbs").remove((data ?? []).map((r) => "t/" + r.id + ".jpg"))
     await root.from("media_files").delete().eq("name", name)
   }
 })
