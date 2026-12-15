@@ -1,6 +1,6 @@
 # After the four phases · go-live checklist
 
-All four phases run locally with fictional data. Nothing below has been done yet. Work through the sections roughly in order. Each item needs explicit approval where it connects real accounts, publishes anything or could cost money.
+Phases 1–5 run locally with fictional data. Items marked done were built and tested locally. Everything else is still open. Work through the sections roughly in order. Each item needs explicit approval where it connects real accounts, publishes anything or could cost money.
 
 ## 1. Verify Google integrations with a test account
 
@@ -11,7 +11,10 @@ Use a dedicated test Google account and a separate Google Cloud project, never t
 - [ ] Enable the Google Drive API and configure the OAuth consent screen with only the `drive.file` scope.
 - [ ] Create an OAuth web client with the redirect URI `<APP_URL>/api/drive/callback`. Set `DRIVE_ENABLED=true`, `DRIVE_CLIENT_ID` and `DRIVE_CLIENT_SECRET` in a non-production environment.
 - [ ] As administrator, open גלריה → ניהול מדיה → חיבור Google Drive. Confirm the account label, and that a `Matzpen` folder was created.
-- [ ] From a phone browser, upload a photo, a HEIC photo, a short video and a large video (more than 500 MB). Confirm the browser upload to Google succeeds (CORS) and progress is shown.
+- [ ] From a phone browser, upload a photo, a HEIC photo, a short video and a large video (more than 500 MB). Confirm the browser upload to Google succeeds (CORS), progress is shown and Google's 308 responses expose the `Range` header.
+- [ ] Interrupt a large upload (airplane mode), then press המשך העלאה. Confirm it continues from the confirmed byte rather than restarting. Also close the tab mid-upload, reopen it, select the same file and confirm it resumes.
+- [ ] Upload a HEIC photo from iPhone Safari and confirm its thumbnail and JPEG preview appear in Chrome on another device.
+- [ ] Leave an upload unconfirmed for two days, then run the Drive cleanup job (`POST <APP_URL>/api/jobs/drive-cleanup` with the cron secret). Confirm only the orphaned file is deleted.
 - [ ] Confirm the folder layout `Matzpen / Week NN / Company / Team`, and that files aren't shared publicly.
 - [ ] Approve, play (including seeking in a video), download and remove files. Confirm removal deletes the file in Drive.
 - [ ] Revoke the app's access in the Google account, then confirm the admin screen shows נדרש חיבור מחדש and reconnecting works.
@@ -30,7 +33,8 @@ Use a dedicated test Google account and a separate Google Cloud project, never t
 ## 2. Prepare hosted environments (no public launch yet)
 
 - [ ] Create separate Supabase projects for preview and production on the Free plan. Apply migrations with `supabase db push`. Don't run the seed.
-- [ ] Deploy the Edge Functions (`calendar-sync`, `maintenance`). Create the Vault secrets they need (`maintenance_url`, `maintenance_token`), and confirm the Cron jobs run (`cron.job_run_details`).
+- [ ] Deploy the Edge Functions (`calendar-sync`, `maintenance`). Create the Vault secrets they need (`maintenance_url`, `maintenance_token`, `app_url` and `cron_secret`), and confirm all four Cron jobs run (`cron.job_run_details`).
+- [ ] Generate a separate VAPID key pair and cron secret for each environment (`npx web-push generate-vapid-keys`, `openssl rand -hex 32`). Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (a `mailto:` or `https:` contact) and `CRON_SECRET` in Vercel. Changing VAPID keys later invalidates every device subscription.
 - [ ] Create the Vercel project and set environment variables per environment. Make sure `DEV_LOGIN` is unset, `APP_URL` is the exact HTTPS origin, and the service key, invitation key and Google secrets are server-only.
 - [ ] Check that Vercel Hobby's terms fit this use (Hobby is for non-commercial use). Otherwise plan for Pro.
 - [ ] Create the first administrator with `pnpm admin:bootstrap <user-uuid>`, then enter the real course dates, companies, teams and media categories.
@@ -48,11 +52,13 @@ Use a dedicated test Google account and a separate Google Cloud project, never t
 - [ ] iPhone (Safari) and Android (Chrome), small and large screens: install as a PWA, sign in, use every section in Hebrew RTL.
 - [ ] Upload directly from the phone camera, including HEIC/MOV from iPhone, on mobile data.
 - [ ] Browser notifications for reminders, with the app open and in the background.
+- [ ] Push notifications with the app closed: Android Chrome, desktop Chrome and Firefox, and iPhone after Add to Home Screen (iOS 16.4 or later). Tap a notification and confirm it opens התזכורות שלי. Sign out and confirm the device stops receiving them.
 - [ ] Check offline behavior and the offline page.
 
 ## 5. Load and cost check
 
-- [ ] Run k6 with 300 simulated users against the preview environment only, including the gallery and learning center.
+- [x] Run k6 locally with 300 simulated users, including the gallery and learning center (`node scripts/load.mjs --production-build --content`). See [Phase 5](phase-5.md#load-test).
+- [ ] Repeat the same load test against the preview environment. Watch for PostgREST pool and Auth-server limits, which caused the local failures fixed in Phase 5.
 - [ ] Measure Vercel bandwidth and function time for video viewing. Video is the first thing likely to exceed free limits.
 - [ ] Recheck current prices and quotas for Vercel, Supabase and Google Drive (a free Google account has 15 GB, shared with Gmail and Photos). Decide whether a Google One or Workspace storage plan is needed for the graduation film.
 
@@ -60,11 +66,12 @@ Use a dedicated test Google account and a separate Google Cloud project, never t
 
 These are known gaps, listed in the phase reports. Choose which to build before launch:
 
-- [ ] Resume interrupted large uploads instead of restarting them.
-- [ ] Image thumbnails and HEIC-to-JPEG conversion so the gallery loads fast and works in all browsers.
+- [x] Resume interrupted large uploads instead of restarting them. (Phase 5)
+- [x] Image thumbnails and HEIC-to-JPEG previews so the gallery loads fast and works in all browsers. Made on the uploading device. HEIC previews need a browser that decodes HEIC, in practice Safari. (Phase 5)
 - [ ] Malware scanning for uploaded files.
-- [ ] Automatic cleanup of abandoned uploads in Google Drive.
-- [ ] Phone push notifications for reminders when the app is closed. This needs a Web Push service.
+- [x] Automatic cleanup of abandoned uploads in Google Drive. (Phase 5)
+- [x] Phone push notifications for reminders when the app is closed, using standard Web Push without a third-party service. (Phase 5)
+- [ ] Server-side thumbnails for files whose uploader's browser could not make one, such as HEIC uploaded from Chrome.
 
 ## 7. Launch
 
